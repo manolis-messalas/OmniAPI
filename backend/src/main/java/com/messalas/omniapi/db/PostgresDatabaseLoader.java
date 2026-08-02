@@ -18,10 +18,12 @@ public class PostgresDatabaseLoader {
 
     private static final Logger log = LoggerFactory.getLogger(PostgresDatabaseLoader.class);
 
+    private static final String FIRST_BOOK_NAME = "The Fear of Freedom";
+
     @Bean
     CommandLineRunner initPostgresDatabase(BookService bookService, BookRepository bookRepository) {
         return args -> {
-            if (bookRepository.count() > 0) {
+            if (bookRepository.findByName(FIRST_BOOK_NAME).isPresent()) {
                 log.info("PostgreSQL seed data already present, skipping.");
                 return;
             }
