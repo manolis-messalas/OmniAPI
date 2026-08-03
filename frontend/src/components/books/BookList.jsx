@@ -1,7 +1,18 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { getBooks, deleteBook } from '../../api/booksApi'
 import { getAuthors } from '../../api/authorsApi'
 import BookForm from './BookForm'
+
+const COLUMNS = [
+  { key: 'bookName', label: 'Title' },
+  { key: 'publicationYear', label: 'Year' },
+  { key: 'author', label: 'Author' },
+  { key: 'remainingBooks', label: 'Available' },
+]
+
+function sortValue(book, key) {
+  return key === 'author' ? book.authorDTO?.authorName ?? null : book[key] ?? null
+}
 
 export default function BookList() {
   const [books, setBooks] = useState([])
@@ -9,6 +20,31 @@ export default function BookList() {
   const [editing, setEditing] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
   const [error, setError] = useState('')
+  const [sortKey, setSortKey] = useState(null)
+  const [sortDir, setSortDir] = useState('asc')
+
+  const toggleSort = key => {
+    if (sortKey === key) {
+      setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
+  const sortedBooks = useMemo(() => {
+    if (!sortKey) return books
+    return [...books].sort((a, b) => {
+      const va = sortValue(a, sortKey)
+      const vb = sortValue(b, sortKey)
+      if (va == null) return vb == null ? 0 : 1
+      if (vb == null) return -1
+      const cmp = typeof va === 'number' && typeof vb === 'number'
+        ? va - vb
+        : String(va).localeCompare(String(vb), undefined, { numeric: true })
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+  }, [books, sortKey, sortDir])
 
   const load = async () => {
     try {
@@ -77,20 +113,28 @@ export default function BookList() {
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
           <tr>
-            <th className="px-4 py-3 text-left">ID</th>
-            <th className="px-4 py-3 text-left">Title</th>
-            <th className="px-4 py-3 text-left">Year</th>
-            <th className="px-4 py-3 text-left">Author</th>
+            {COLUMNS.map(col => (
+              <th key={col.key} className="px-4 py-3 text-left">
+                <button
+                  type="button"
+                  onClick={() => toggleSort(col.key)}
+                  className="flex items-center gap-1 hover:text-gray-700"
+                >
+                  {col.label}
+                  {sortKey === col.key && <span>{sortDir === 'asc' ? '▲' : '▼'}</span>}
+                </button>
+              </th>
+            ))}
             <th className="px-4 py-3 text-left">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {books.map(b => (
+          {sortedBooks.map(b => (
             <tr key={b.id} className="hover:bg-gray-50">
-              <td className="px-4 py-3 text-gray-400">{b.id}</td>
               <td className="px-4 py-3 font-medium text-gray-800">{b.bookName}</td>
               <td className="px-4 py-3 text-gray-600">{b.publicationYear}</td>
               <td className="px-4 py-3 text-gray-600">{b.authorDTO?.authorName}</td>
+              <td className="px-4 py-3 text-gray-600">{b.remainingBooks ?? '—'}</td>
               <td className="px-4 py-3 space-x-3">
                 <button
                   onClick={() => openEdit(b)}

@@ -16,6 +16,7 @@ public interface BookMapper {
     @Mapping(source = "name", target = "bookName")
     @Mapping(source = "publicationYear", target = "publicationYear")
     @Mapping(source = "authorEntity", target = "authorDTO")
+    @Mapping(source = "remainingBooks", target = "remainingBooks")
     BookDTO bookEntityToBookDTO(BookEntity bookEntity);
 
     @Mapping(source = "id", target = "id")
@@ -23,6 +24,7 @@ public interface BookMapper {
     @Mapping(source = "bookName", target = "name")
     @Mapping(source = "publicationYear", target = "publicationYear")
     @Mapping(source = "authorDTO", target = "authorEntity")
+    @Mapping(source = "remainingBooks", target = "remainingBooks")
     BookEntity bookDTOtoBookEntity(BookDTO bookDTO);
 
 }

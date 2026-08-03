@@ -6,6 +6,7 @@ export default function BookForm({ initial, authors, onSaved, onCancel }) {
     bookName: initial?.bookName ?? '',
     publicationYear: initial?.publicationYear ?? '',
     authorName: initial?.authorDTO?.authorName ?? '',
+    remainingBooks: initial?.remainingBooks ?? '',
   })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -19,9 +20,11 @@ export default function BookForm({ initial, authors, onSaved, onCancel }) {
     setError('')
     setSaving(true)
     const payload = {
+      version: initial?.version,
       bookName: form.bookName,
       publicationYear: form.publicationYear,
       authorDTO: { authorName: form.authorName },
+      remainingBooks: form.remainingBooks === '' ? null : Number(form.remainingBooks),
     }
     try {
       if (initial) {
@@ -74,6 +77,17 @@ export default function BookForm({ initial, authors, onSaved, onCancel }) {
             <option key={a.authorId} value={a.authorName}>{a.authorName}</option>
           ))}
         </select>
+      </div>
+      <div>
+        <label className="block text-xs font-medium text-gray-600 mb-1">Available</label>
+        <input
+          name="remainingBooks"
+          type="number"
+          min="0"
+          value={form.remainingBooks}
+          onChange={handleChange}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
       </div>
       {error && <p className="sm:col-span-3 text-red-600 text-sm">{error}</p>}
       <div className="sm:col-span-3 flex space-x-2">

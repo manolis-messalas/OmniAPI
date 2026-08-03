@@ -16,6 +16,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -31,11 +33,23 @@ public class SecurityConfig {
     // SessionCreationPolicy.STATELESS means Spring Security never creates or reads a session
     // for these paths, so a JSESSIONID from the OAuth2 login flow cannot be used here.
     // Bearer JWT is the only accepted credential.
+    // "/api/ws" (no trailing segment) is listed explicitly alongside "/api/ws/**" because
+    // Spring-WS's MessageDispatcherServlet serves SOAP requests at that exact base path —
+    // "/api/ws/**" alone does not match it, which previously let SOAP traffic fall through
+    // to the permit-all chain 3 with the Bearer token silently ignored.
+    // Explicit AntPathRequestMatcher instances are used instead of the String-pattern overload:
+    // the latter resolves to Spring MVC's HandlerMappingIntrospector-backed MvcRequestMatcher,
+    // which only knows about paths registered with the MVC DispatcherServlet. /api/ws is served
+    // by a separate MessageDispatcherServlet, so MvcRequestMatcher never matches it and the
+    // request silently falls through to chain 3 regardless of the pattern string used.
     @Bean
     @Order(2)
     public SecurityFilterChain resourceServerFilterChain(HttpSecurity http) throws Exception {
         http
-            .securityMatcher("/api/rest/**", "/api/ws/**")
+            .securityMatcher(new OrRequestMatcher(
+                new AntPathRequestMatcher("/api/rest/**"),
+                new AntPathRequestMatcher("/api/ws"),
+                new AntPathRequestMatcher("/api/ws/**")))
             .csrf(AbstractHttpConfigurer::disable)
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

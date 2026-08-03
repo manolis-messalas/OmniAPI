@@ -16,5 +16,6 @@ public class BookDTO {
     private String bookName;
     private String publicationYear;
     private AuthorDTO authorDTO;
+    private Integer remainingBooks;
 
 }

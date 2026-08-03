@@ -36,7 +36,8 @@ public class DatabaseLoader {
                             "1 July 1921",
                             "Germany",
                             "Walter Kaufmann",
-                            "1989"
+                            "1989",
+                            3
                     ));
         };
     }

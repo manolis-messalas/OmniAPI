@@ -14,5 +14,6 @@ public class BookAuthorDTO {
     private String countryOfOrigin;
     private String authorName;
     private String publicationYear;
+    private Integer remainingBooks;
 
 }

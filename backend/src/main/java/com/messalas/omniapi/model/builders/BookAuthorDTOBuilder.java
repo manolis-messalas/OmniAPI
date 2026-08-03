@@ -9,6 +9,7 @@ public class BookAuthorDTOBuilder {
     private String countryOfOrigin;
     private String authorName;
     private String publicationYear;
+    private Integer remainingBooks;
 
     public BookAuthorDTOBuilder bookName(String bookName){
         this.bookName = bookName;
@@ -35,8 +36,13 @@ public class BookAuthorDTOBuilder {
         return this;
     }
 
+    public BookAuthorDTOBuilder remainingBooks(Integer remainingBooks){
+        this.remainingBooks = remainingBooks;
+        return this;
+    }
+
     public BookAuthorDTO build(){
-        return new BookAuthorDTO(bookName,dateOfBirth, countryOfOrigin, authorName, publicationYear);
+        return new BookAuthorDTO(bookName,dateOfBirth, countryOfOrigin, authorName, publicationYear, remainingBooks);
     }
 
 }

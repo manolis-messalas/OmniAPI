@@ -35,7 +35,8 @@ public class PostgresDatabaseLoader {
                     "23 March 1900",
                     "German",
                     "Erich Fromm",
-                    "1941"
+                    "1941",
+                    3
             ));
 
             bookService.saveBookAuthor(new BookAuthorDTO(
@@ -43,7 +44,8 @@ public class PostgresDatabaseLoader {
                     "8 December 1951",
                     "USA",
                     "Bill Bryson",
-                    "2021"
+                    "2021",
+                    3
             ));
 
             bookService.saveBookAuthor(new BookAuthorDTO(
@@ -51,7 +53,8 @@ public class PostgresDatabaseLoader {
                     "11 November 1821",
                     "Russia",
                     "Fyodor Dostoevsky",
-                    "1865"
+                    "1865",
+                    3
             ));
 
             bookService.saveBookAuthor(new BookAuthorDTO(
@@ -59,7 +62,8 @@ public class PostgresDatabaseLoader {
                     "29 April 1863",
                     "Greece",
                     "Konstantinos Kavafis",
-                    "1963"
+                    "1963",
+                    3
             ));
 
             bookService.saveBookAuthor(new BookAuthorDTO(
@@ -67,7 +71,8 @@ public class PostgresDatabaseLoader {
                     "1 May 1959",
                     "UK",
                     "Tim Marshall",
-                    "2015"
+                    "2015",
+                    3
             ));
 
             bookService.saveBookAuthor(new BookAuthorDTO(
@@ -75,7 +80,8 @@ public class PostgresDatabaseLoader {
                     "24 February 1976",
                     "Israel",
                     "Yuval Noah Harari",
-                    "2015"
+                    "2015",
+                    3
             ));
 
             log.info("PostgreSQL seed data loaded: 6 books with authors.");

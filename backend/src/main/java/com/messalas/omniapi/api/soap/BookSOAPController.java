@@ -50,7 +50,7 @@ public class BookSOAPController {
             BookAuthorDTO newBookAuthor = new BookAuthorDTO(
                     requestBookAuthorDTO.getBookName(), requestBookAuthorDTO.getDateOfBirth(),
                     requestBookAuthorDTO.getCountryOfOrigin(), requestBookAuthorDTO.getAuthorName(),
-                    requestBookAuthorDTO.getPublicationYear()
+                    requestBookAuthorDTO.getPublicationYear(), requestBookAuthorDTO.getRemainingBooks()
             );
             bookService.saveBookAuthor(newBookAuthor);
             response.setSuccess(true);
@@ -80,6 +80,7 @@ public class BookSOAPController {
                     .bookName(requestBook.getName())
                     .publicationYear(requestBook.getPublicationYear())
                     .authorDTO(authorDTO)
+                    .remainingBooks(requestBook.getRemainingBooks())
                     .build();
 
             Long bookId = bookService.saveBook(newBook);
@@ -110,6 +111,7 @@ public class BookSOAPController {
                     .bookName(requestBook.getName())
                     .publicationYear(requestBook.getPublicationYear())
                     .authorDTO(authorDTO)
+                    .remainingBooks(requestBook.getRemainingBooks())
                     .build();
             BookDTO updated = bookService.updateBook(requestBook.getId(), bookDTO);
             UpdateBookResponse response = new UpdateBookResponse();
@@ -179,6 +181,7 @@ public class BookSOAPController {
         soapBook.setName(bookDTO.getBookName());
         soapBook.setPublicationYear(bookDTO.getPublicationYear());
         soapBook.setAuthorName(bookDTO.getAuthorDTO().getAuthorName());
+        soapBook.setRemainingBooks(bookDTO.getRemainingBooks());
         return soapBook;
     }
 
@@ -191,6 +194,7 @@ public class BookSOAPController {
                     soapBook.setName(bookDTO.getBookName());
                     soapBook.setPublicationYear(bookDTO.getPublicationYear());
                     soapBook.setAuthorName(bookDTO.getAuthorDTO().getAuthorName());
+                    soapBook.setRemainingBooks(bookDTO.getRemainingBooks());
                     return soapBook;
                 })
                 .collect(Collectors.toList());

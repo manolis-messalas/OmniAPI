@@ -33,7 +33,9 @@ public class BookService {
         log.info("Saving..."+ bookAuthorDTO.toString());
         AuthorEntity authorEntityToSave = new AuthorEntity(bookAuthorDTO.getAuthorName(), bookAuthorDTO.getDateOfBirth(), bookAuthorDTO.getCountryOfOrigin());
         authorEntityToSave = authorRepository.save(authorEntityToSave);
-        BookEntity bookEntitySaved = bookRepository.save(new BookEntity(bookAuthorDTO.getBookName(), bookAuthorDTO.getPublicationYear(), authorEntityToSave));
+        BookEntity bookEntityToSave = new BookEntity(bookAuthorDTO.getBookName(), bookAuthorDTO.getPublicationYear(), authorEntityToSave);
+        bookEntityToSave.setRemainingBooks(bookAuthorDTO.getRemainingBooks());
+        BookEntity bookEntitySaved = bookRepository.save(bookEntityToSave);
         return bookEntitySaved.getId();
     }
 
@@ -46,6 +48,7 @@ public class BookService {
         bookEntityToSave.setName(bookDTO.getBookName());
         bookEntityToSave.setPublicationYear(bookDTO.getPublicationYear());
         bookEntityToSave.setAuthorEntity(author);
+        bookEntityToSave.setRemainingBooks(bookDTO.getRemainingBooks());
 
         log.info("Saving..."+ bookEntityToSave.toString());
         return bookRepository.save(bookEntityToSave).getId();
@@ -80,6 +83,7 @@ public class BookService {
         book.setVersion(bookDTO.getVersion());
         book.setName(bookDTO.getBookName());
         book.setPublicationYear(bookDTO.getPublicationYear());
+        book.setRemainingBooks(bookDTO.getRemainingBooks());
         if (bookDTO.getAuthorDTO() != null && bookDTO.getAuthorDTO().getAuthorName() != null) {
             AuthorEntity author = authorRepository.findByName(bookDTO.getAuthorDTO().getAuthorName())
                     .orElseThrow(() -> new IllegalArgumentException(

@@ -176,6 +176,32 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 - `api/soap/BookSOAPController.java`, `AuthorSOAPController.java` — `UpdateBookRequest`/`UpdateAuthorRequest` operations with version propagation
 - `src/main/resources/xsd/book.xsd`, `author.xsd` — `<version>` element added to `Book`/`Author` complex types
 
+### Book Borrowing (Idempotent)
+
+`BookEntity`/`BookDTO` carry a `remainingBooks` (`Integer`) field tracking the number of copies available to borrow. It is set on create (`saveBook`/`saveBookAuthor`) and update (`updateBook`), and returned on every GET so the client can display current availability (see `BookList.jsx`'s "Available" column).
+
+`BorrowService.borrowBook(UserDetails user, BookDTO book, String idempotencyKey)` decrements `remainingBooks` by one:
+- `remainingBooks == null || <= 0` → `BookNotAvailableException` (no copies left).
+- Book not found by id → `EntityNotFoundException`.
+- Otherwise decrements and saves via `BookRepository`; `BookEntity`'s existing `@Version` column protects against lost updates under concurrent borrows.
+
+**Idempotency:** reuses the same `IdempotencyService.registerKey()`/`deleteKey()` pattern as the create endpoints, but the guard lives in the service itself (not the controller), since both REST and SOAP call the same `BorrowService` method. A retry with the same key short-circuits with `DuplicateRequestException` before the book is ever touched — the stock is never double-decremented. On any other failure (not found, not available), the key is released so the client can retry with the same key once the underlying issue is fixed (e.g. stock replenished).
+
+**Contract:**
+- REST: `POST /api/rest/books/{id}/borrow`, `Idempotency-Key: <UUID>` header, user identity read from `@AuthenticationPrincipal Jwt`. Missing key → 400; no stock → 409 (`BookNotAvailableException` mapped by `RESTExceptionHandler`); duplicate key → 409; book not found → 404.
+- SOAP: `BorrowBookRequest { idempotencyKey?, bookId }` / `BorrowBookResponse { success, message? }` in `book.xsd`, same namespace as other Book operations. User identity is read from `SecurityContextHolder`'s `Jwt` principal (not from the request body) — SOAP calls without a valid Bearer JWT get a `BookValidationException` client fault.
+
+**Key files:**
+- `service/BorrowService.java` — core idempotent borrow logic
+- `exceptions/BookNotAvailableException.java` — `@SoapFault(faultCode = FaultCode.CLIENT)`; mapped to 409 by `RESTExceptionHandler`
+- `api/rest/BorrowRESTController.java` — `POST /api/rest/books/{id}/borrow`
+- `api/soap/BorrowSOAPController.java` — `BorrowBookRequest`/`BorrowBookResponse` `@Endpoint`
+- `src/main/resources/xsd/book.xsd` — `BorrowBookRequest`/`BorrowBookResponse` elements
+- `components/books/BookForm.jsx`, `BookList.jsx` — `remainingBooks` input field and "Available" column
+- Tests: `unit/BorrowServiceTest.java` (mocked repository/IdempotencyService), `integration/BorrowRestIT.java`, `integration/BorrowSOAPIT.java`
+
+**Note on SOAP auth:** making the SOAP identity check work required two fixes to `SecurityConfig`'s resource-server chain — see the Security & Authorization section below.
+
 ---
 
 ## Testing Patterns
@@ -330,7 +356,8 @@ docker-compose down       # Stops container
 - **`OmniApiUserDetailsService.java`** (`security/`) — implements `UserDetailsService`, queries the `app_user` table via `UserRepository`. Replaces the removed `InMemoryUserDetailsManager`.
 - **`AuthController.java`** (`api/auth/`) — `POST /api/auth/login` JSON endpoint used by the React login form. Validates credentials via `AuthenticationManager`, establishes a Spring Security session, returns 200/401. Not under `/api/rest/**` so it requires no JWT.
 - **`SecurityConfig.java`** (`@Profile("!test")`):
-  - `@Order(2)` `resourceServerFilterChain` — matches `/api/rest/**` and `/api/ws/**`, `SessionCreationPolicy.STATELESS` (no session created or read), bearer JWT required (`oauth2ResourceServer().jwt()`). JSESSIONID cannot authenticate here.
+  - `@Order(2)` `resourceServerFilterChain` — matches `/api/rest/**`, `/api/ws`, and `/api/ws/**`, `SessionCreationPolicy.STATELESS` (no session created or read), bearer JWT required (`oauth2ResourceServer().jwt()`). JSESSIONID cannot authenticate here.
+    - The matcher is built from explicit `AntPathRequestMatcher`s wrapped in an `OrRequestMatcher`, not the `securityMatcher(String...)` overload's default MVC-aware matcher. `/api/ws` is served by a separate `MessageDispatcherServlet` (Spring-WS), not the MVC `DispatcherServlet`, so the MVC-aware matcher never recognizes it — SOAP requests would otherwise silently fall through to chain 3 with the Bearer token accepted but never validated. `/api/ws` (no trailing segment) is listed alongside `/api/ws/**` because that's the exact base path Spring-WS listens on.
   - `@Order(3)` `defaultFilterChain` — catch-all `/**`, `formLogin()` serves `/login` for the OAuth2 resource-owner step, `anyRequest().permitAll()` for SOAP, actuator, `/api/auth/login`, etc.
 - **Test Profile**: `TestSecurityConfig` with `@Profile("test")` permits all requests for testing
 - **CSRF**: Disabled on all three chains (REST API + SPA clients don't use CSRF cookies)
@@ -411,7 +438,8 @@ src/main/java/com/messalas/omniapi/
 │   ├── rest/                               # REST endpoints (@RestController)
 │   └── soap/                               # SOAP endpoints (@Endpoint)
 ├── service/                                # Business logic (@Service)
-│   └── IdempotencyService.java             # registerKey() / deleteKey() (REQUIRES_NEW) + cleanupStaleKeys() (@Scheduled)
+│   ├── IdempotencyService.java             # registerKey() / deleteKey() (REQUIRES_NEW) + cleanupStaleKeys() (@Scheduled)
+│   └── BorrowService.java                  # Idempotent borrowBook(): decrements BookEntity.remainingBooks
 ├── repository/                             # Data access (JpaRepository)
 │   └── IdempotencyKeyRepository.java       # JpaRepository<IdempotencyKeyEntity, String> + deleteByCreatedAtBefore()
 ├── model/
@@ -425,7 +453,8 @@ src/main/java/com/messalas/omniapi/
 │   ├── OmniApiUserDetailsService.java      # Implements UserDetailsService → queries app_user table
 │   └── oauth/AuthorizationServerConfig.java # Self-hosted OAuth2 Authorization Server
 ├── exceptions/                             # Custom exceptions + SOAP faults
-│   └── DuplicateRequestException.java      # @SoapFault(CLIENT); REST → 409 via RESTExceptionHandler
+│   ├── DuplicateRequestException.java      # @SoapFault(CLIENT); REST → 409 via RESTExceptionHandler
+│   └── BookNotAvailableException.java      # @SoapFault(CLIENT); REST → 409 via RESTExceptionHandler
 └── db/                                     # Database loaders (CommandLineRunner)
     └── UserDataLoader.java                 # Seeds default admin user if app_user is empty (all profiles)
 
@@ -438,11 +467,14 @@ src/test/java/com/messalas/omniapi/
 ├── DatabaseConnectionTest.java             # Profile connectivity checks
 ├── unit/                                   # Unit tests (*Test.java, @WebMvcTest/@MockBean)
 │   ├── IdempotencyServiceTest.java         # Unit tests for IdempotencyService
+│   ├── BorrowServiceTest.java              # Unit tests for BorrowService (mocked BookRepository/IdempotencyService)
 │   └── mappers/                            # MapStruct mapper unit tests
 └── integration/                            # Integration tests (*IT.java, @SpringBootTest, real DB)
     ├── IdempotencyRestIT.java              # Idempotency behavior over REST (missing key, duplicate, retry)
     ├── IdempotencySOAPIT.java              # Idempotency behavior over SOAP
-    └── IdempotencyCleanupIT.java           # TTL cleanup: inserts stale+fresh rows, asserts only stale deleted
+    ├── IdempotencyCleanupIT.java           # TTL cleanup: inserts stale+fresh rows, asserts only stale deleted
+    ├── BorrowRestIT.java                   # Borrow flow over REST: success, duplicate key, no stock, retry-after-release
+    └── BorrowSOAPIT.java                   # Borrow flow over SOAP (real JWT via OAuth2TestSupport, not MockMvc)
 ```
 
 ---

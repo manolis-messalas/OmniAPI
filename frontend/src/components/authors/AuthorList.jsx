@@ -1,12 +1,43 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { getAuthors, deleteAuthor } from '../../api/authorsApi'
 import AuthorForm from './AuthorForm'
+
+const COLUMNS = [
+  { key: 'authorName', label: 'Name' },
+  { key: 'dateOfBirth', label: 'Date of Birth' },
+  { key: 'countryOfOrigin', label: 'Country' },
+]
 
 export default function AuthorList() {
   const [authors, setAuthors] = useState([])
   const [editing, setEditing] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
   const [error, setError] = useState('')
+  const [sortKey, setSortKey] = useState(null)
+  const [sortDir, setSortDir] = useState('asc')
+
+  const toggleSort = key => {
+    if (sortKey === key) {
+      setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
+  const sortedAuthors = useMemo(() => {
+    if (!sortKey) return authors
+    return [...authors].sort((a, b) => {
+      const va = a[sortKey] ?? null
+      const vb = b[sortKey] ?? null
+      if (va == null) return vb == null ? 0 : 1
+      if (vb == null) return -1
+      const cmp = typeof va === 'number' && typeof vb === 'number'
+        ? va - vb
+        : String(va).localeCompare(String(vb), undefined, { numeric: true })
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+  }, [authors, sortKey, sortDir])
 
   const load = async () => {
     try {
@@ -73,17 +104,24 @@ export default function AuthorList() {
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
           <tr>
-            <th className="px-4 py-3 text-left">ID</th>
-            <th className="px-4 py-3 text-left">Name</th>
-            <th className="px-4 py-3 text-left">Date of Birth</th>
-            <th className="px-4 py-3 text-left">Country</th>
+            {COLUMNS.map(col => (
+              <th key={col.key} className="px-4 py-3 text-left">
+                <button
+                  type="button"
+                  onClick={() => toggleSort(col.key)}
+                  className="flex items-center gap-1 hover:text-gray-700"
+                >
+                  {col.label}
+                  {sortKey === col.key && <span>{sortDir === 'asc' ? '▲' : '▼'}</span>}
+                </button>
+              </th>
+            ))}
             <th className="px-4 py-3 text-left">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {authors.map(a => (
+          {sortedAuthors.map(a => (
             <tr key={a.authorId} className="hover:bg-gray-50">
-              <td className="px-4 py-3 text-gray-400">{a.authorId}</td>
               <td className="px-4 py-3 font-medium text-gray-800">{a.authorName}</td>
               <td className="px-4 py-3 text-gray-600">{a.dateOfBirth}</td>
               <td className="px-4 py-3 text-gray-600">{a.countryOfOrigin}</td>
@@ -105,7 +143,7 @@ export default function AuthorList() {
           ))}
           {authors.length === 0 && (
             <tr>
-              <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+              <td colSpan={4} className="px-4 py-8 text-center text-gray-400">
                 No authors found
               </td>
             </tr>

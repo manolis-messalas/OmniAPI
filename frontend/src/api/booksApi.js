@@ -8,7 +8,7 @@
  * agnostic to the transport.
  *
  * Returned book shape (both protocols):
- *   { id, version?, bookName, publicationYear, authorDTO: { authorName } }
+ *   { id, version?, bookName, publicationYear, authorDTO: { authorName }, remainingBooks }
  */
 import client from './client'
 import {
@@ -57,13 +57,16 @@ async function soapRequest(url, innerXml, headers) {
 // SOAP request builders (XSD: Book = id, version, name, publicationYear, authorName)
 // ---------------------------------------------------------------------------
 
-function buildBookFields({ id, version, bookName, publicationYear, authorName }) {
+function buildBookFields({ id, version, bookName, publicationYear, authorName, remainingBooks }) {
   return (
     (id !== undefined && id !== null ? `<gs:id>${escapeXml(id)}</gs:id>` : '') +
     (version !== undefined && version !== null ? `<gs:version>${escapeXml(version)}</gs:version>` : '') +
     `<gs:name>${escapeXml(bookName)}</gs:name>` +
     `<gs:publicationYear>${escapeXml(publicationYear)}</gs:publicationYear>` +
-    `<gs:authorName>${escapeXml(authorName)}</gs:authorName>`
+    `<gs:authorName>${escapeXml(authorName)}</gs:authorName>` +
+    (remainingBooks !== undefined && remainingBooks !== null && remainingBooks !== ''
+      ? `<gs:remainingBooks>${escapeXml(remainingBooks)}</gs:remainingBooks>`
+      : '')
   )
 }
 
@@ -80,6 +83,7 @@ function mapBookElement(el) {
     bookName: getElementText(el, 'name'),
     publicationYear: getElementText(el, 'publicationYear'),
     authorDTO: { authorName: getElementText(el, 'authorName') },
+    remainingBooks: toNumber(getElementText(el, 'remainingBooks')),
   }
 }
 
@@ -149,6 +153,7 @@ export async function createBook(bookData, idempotencyKey, apiType = DEFAULT_API
         bookName: bookData.bookName,
         publicationYear: bookData.publicationYear,
         authorName: bookData.authorDTO?.authorName,
+        remainingBooks: bookData.remainingBooks,
       }) +
       '</gs:book>' +
       '</gs:CreateBookRequest>'
@@ -218,6 +223,7 @@ export async function updateBook(bookId, bookData, apiType = DEFAULT_API_TYPE) {
         bookName: bookData.bookName,
         publicationYear: bookData.publicationYear,
         authorName: bookData.authorDTO?.authorName,
+        remainingBooks: bookData.remainingBooks,
       }) +
       '</gs:book></gs:UpdateBookRequest>'
     const doc = await soapRequest(endpoint, inner, headers)

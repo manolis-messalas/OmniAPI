@@ -28,6 +28,8 @@ public class BookEntity {
     @JoinColumn(name = "author_id")
     private AuthorEntity authorEntity;
 
+    private Integer remainingBooks;
+
     public BookEntity(String name, String publicationYear, AuthorEntity authorEntity) {
         this.name = name;
         this.publicationYear = publicationYear;

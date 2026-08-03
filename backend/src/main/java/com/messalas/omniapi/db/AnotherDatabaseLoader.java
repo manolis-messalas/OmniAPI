@@ -37,7 +37,8 @@ public class AnotherDatabaseLoader implements CommandLineRunner {
                         "15 June 1966",
                         "Switzerland",
                         "Rolf Debolli",
-                        "2014"
+                        "2014",
+                        3
                 ));
     }
 

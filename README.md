@@ -90,6 +90,7 @@ For a detailed explanation of the architecture, project layout, conventions, and
 * Bean Validation
 * Optimistic Locking
 * Idempotency Keys
+* Idempotent Book Borrowing (stock tracking via `remainingBooks`)
 * Global Exception Handling
 * Multi-profile configuration
 

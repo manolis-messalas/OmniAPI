@@ -33,6 +33,7 @@ public class BookMapperTest {
                 name("book test 1").
                 publicationYear("6969").
                 authorEntity(authorEntity).
+                remainingBooks(3).
                 build();
 
         // Mock Data for testBookDTOToBookEntity
@@ -48,6 +49,7 @@ public class BookMapperTest {
                 .bookName("book test 2")
                 .publicationYear("7272")
                 .authorDTO(authorDTO)
+                .remainingBooks(3)
             .build();
     }
 
@@ -62,6 +64,7 @@ public class BookMapperTest {
             Assertions.assertEquals(bookEntity.getId(), bookDTOToTest.getId());
             Assertions.assertEquals(bookEntity.getName(), bookDTOToTest.getBookName());
             Assertions.assertEquals(bookEntity.getPublicationYear(), bookDTOToTest.getPublicationYear());
+            Assertions.assertEquals(bookEntity.getRemainingBooks(), bookDTOToTest.getRemainingBooks());
             // Check nested AuthorDTO mapping
             Assertions.assertNotNull(bookDTOToTest.getAuthorDTO());
             Assertions.assertEquals(bookEntity.getAuthorEntity().getId(), bookDTOToTest.getAuthorDTO().getAuthorId());
@@ -83,6 +86,7 @@ public class BookMapperTest {
             Assertions.assertEquals(bookEntityToTest.getId(), bookDTO.getId());
             Assertions.assertEquals(bookEntityToTest.getName(), bookDTO.getBookName());
             Assertions.assertEquals(bookEntityToTest.getPublicationYear(), bookDTO.getPublicationYear());
+            Assertions.assertEquals(bookEntityToTest.getRemainingBooks(), bookDTO.getRemainingBooks());
             // Check nested AuthorDTO mapping
             Assertions.assertNotNull(bookEntityToTest.getAuthorEntity());
             Assertions.assertEquals(bookEntityToTest.getAuthorEntity().getId(), bookDTO.getAuthorDTO().getAuthorId());
