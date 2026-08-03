@@ -71,7 +71,7 @@ Database
 
 Business logic exists only in the service layer. Every API protocol communicates with the same services, avoiding duplicated implementation.
 
-For a detailed explanation of the architecture, project layout, conventions, and extension points, see **docs/ARCHITECTURE.md**.
+For a detailed explanation of the architecture, project layout, conventions, and extension points, see **docs/Architecture.md**.
 
 ---
 
@@ -179,7 +179,7 @@ The backend runs on:
 http://localhost:9090
 ```
 
-(Optional HTTPS is available. See **docs/SECURITY.md**.)
+(Optional HTTPS is available. See **docs/Security.md**.)
 
 ---
 
@@ -220,7 +220,7 @@ frontend/src/
     pages/
 ```
 
-A complete architectural breakdown is available in **docs/ARCHITECTURE.md**.
+A complete architectural breakdown is available in **docs/Architecture.md**.
 
 ---
 
@@ -254,13 +254,12 @@ A complete architectural breakdown is available in **docs/ARCHITECTURE.md**.
 
 # Documentation
 
-| Document               | Purpose                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `docs/ARCHITECTURE.md` | Project architecture, code organization, development conventions, testing, and extension points     |
-| `docs/API.md`          | REST and SOAP contracts, authentication, request/response examples, idempotency, optimistic locking |
-| `docs/SECURITY.md`     | Authentication, authorization, OAuth2, OWASP mapping, HTTPS, DevSecOps, security controls           |
-| `docs/COMPLIANCE.md`   | Implemented and planned engineering controls for GDPR, NIS2, DORA, and related standards            |
-| `docs/ROADMAP.md`      | Planned features and future direction                                                               |
+| Document                        | Purpose                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `docs/Architecture.md`           | Project architecture, code organization, development conventions, testing, and extension points, including REST/SOAP contracts |
+| `docs/Security.md`               | Authentication, authorization, OAuth2, OWASP mapping, HTTPS, DevSecOps, security controls       |
+| `docs/Compliance.md`             | Implemented and planned engineering controls for GDPR, NIS2, DORA, and related standards         |
+| `docs/implementation-roadmap.md` | Planned features and future direction                                                           |
 
 ---
 
@@ -284,7 +283,7 @@ Planned:
 * Cloud infrastructure
 * SonarQube quality gates
 
-See **docs/ROADMAP.md** for details.
+See **docs/implementation-roadmap.md** for details.
 
 ---
 
