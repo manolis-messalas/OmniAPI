@@ -10,9 +10,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 **0a. REST** ✅ — `api/rest`, standard resource endpoints over the book/author domain.
 
-**0b. SOAP** ✅ (rare, strong signal) — `api/soap`, `xsd/`, `wsdl4j`, `spring-ws-core`. Most candidates have never touched WSDL/XSD; you have a contract-first SOAP service reusing the same service layer as REST.
-
-**0b-1. User management over SOAP** 🔲 — `UserService` (`createUser`/`getAllUsers`/`deleteUser`/`loadUserByUsername`) is currently REST-only (`UserRESTController`); CLAUDE.md's invariant requires every operation on both REST and SOAP. Author and Book (including Borrow) are already fully symmetric — User is the one gap. Needs a `UserSOAPController` plus user XSD elements (`CreateUserRequest`/`GetUsersRequest`/`DeleteUserRequest`/etc.) mirroring the existing `AuthorSOAPController`/`BookSOAPController` pattern, plus REST/SOAP integration tests per the CLAUDE.md Definition of Done.
+**0b. SOAP** ✅ (rare, strong signal) — `api/soap`, `xsd/`, `wsdl4j`, `spring-ws-core`. Most candidates have never touched WSDL/XSD; you have a contract-first SOAP service reusing the same service layer as REST. User management over SOAP shipped too — see [`docs/Architecture.md`](Architecture.md).
 
 **0c. WebSockets** 🔲
 - *Signal:* Full-duplex, stateful connections vs request/response — and knowing the operational cost (sticky sessions, scaling across pods).

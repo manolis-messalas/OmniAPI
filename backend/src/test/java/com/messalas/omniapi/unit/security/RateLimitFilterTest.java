@@ -124,4 +124,60 @@ class RateLimitFilterTest {
 
         assertEquals(429, blocked.getStatus());
     }
+
+    @Test
+    void soapEndpointRateLimitedAfterCapacityExhausted() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ws");
+        request.setRemoteAddr("8.8.8.8");
+
+        for (int i = 0; i < 100; i++) {
+            filter.doFilter(request, new MockHttpServletResponse(), chain);
+        }
+
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        filter.doFilter(request, blocked, chain);
+
+        assertEquals(429, blocked.getStatus());
+        assertNotNull(blocked.getHeader("Retry-After"));
+        verify(chain, times(100)).doFilter(any(), any());
+    }
+
+    @Test
+    void soapSubPathIsAlsoRateLimited() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ws/");
+        request.setRemoteAddr("8.8.8.9");
+
+        for (int i = 0; i < 100; i++) {
+            filter.doFilter(request, new MockHttpServletResponse(), chain);
+        }
+
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        filter.doFilter(request, blocked, chain);
+
+        assertEquals(429, blocked.getStatus());
+    }
+
+    @Test
+    void soapAndRestWriteBucketsAreIndependent() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        String ip = "8.8.8.10";
+
+        MockHttpServletRequest soapRequest = new MockHttpServletRequest("POST", "/api/ws");
+        soapRequest.setRemoteAddr(ip);
+        for (int i = 0; i < 100; i++) {
+            filter.doFilter(soapRequest, new MockHttpServletResponse(), chain);
+        }
+        MockHttpServletResponse soapBlocked = new MockHttpServletResponse();
+        filter.doFilter(soapRequest, soapBlocked, chain);
+        assertEquals(429, soapBlocked.getStatus());
+
+        // Same IP, but a REST write should still have its own full budget
+        MockHttpServletRequest restRequest = new MockHttpServletRequest("POST", "/api/rest/books");
+        restRequest.setRemoteAddr(ip);
+        MockHttpServletResponse restResponse = new MockHttpServletResponse();
+        filter.doFilter(restRequest, restResponse, chain);
+        assertEquals(200, restResponse.getStatus());
+    }
 }

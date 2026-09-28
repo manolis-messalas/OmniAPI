@@ -20,7 +20,7 @@
 ### Request Flow: Controller → Service → Repository
 1. **API Layer** (`api/rest/`, `api/soap/`)
    - REST: `AuthorRESTController`, `BooksRESTController`, `UserRESTController` at `/api/rest` (e.g., GET `/api/rest/authors`)
-   - SOAP: `AuthorSOAPController`, `BookSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service` — `UserService` has no SOAP endpoint yet (tracked as a gap in `implementation-roadmap.md`)
+   - SOAP: `AuthorSOAPController`, `BookSOAPController`, `UserSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service`
 
 2. **Service Layer** (`service/`)
    - `AuthorService.java`, `BookService.java`, `UserService.java` - Business logic + transactional boundaries
@@ -201,6 +201,23 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 - Tests: `unit/BorrowServiceTest.java` (mocked repository/IdempotencyService), `integration/BorrowRestIT.java`, `integration/BorrowSOAPIT.java`
 
 **Note on SOAP auth:** making the SOAP identity check work required two fixes to `SecurityConfig`'s resource-server chain — see the Security & Authorization section below.
+
+### User Management over SOAP
+
+`UserSOAPController` exposes `UserService`'s existing operations (`saveUser`, `getAllUsers`, `deleteUser`) over SOAP at `/api/ws`, mirroring the `AuthorSOAPController`/`BookSOAPController` pattern — no new logic was added to `UserService` itself.
+
+**Contract:**
+- `CreateUserRequest { idempotencyKey?, user: User }` / `CreateUserResponse { userId, message }` — same `idempotencyKey` guard + `IdempotencyService` register/delete pattern as `createAuthor`/`createBook`. Missing/blank key → `UserValidationException` (`FaultCode.CLIENT`); duplicate key → `DuplicateRequestException` (`FaultCode.CLIENT`); other failures → `UserServiceException` (`FaultCode.SERVER`), key released for retry.
+- `GetUsersRequest {}` / `GetUsersResponse { users: User* }` — lists all users (there is no single-user `GetUserRequest`; `UserService` only exposes `getAllUsers()`, matching the "no new logic" constraint). Failures are swallowed and logged, returning an empty list, same as `getAuthors`.
+- `DeleteUserRequest { userId }` / `DeleteUserResponse { status }` — swallows all exceptions and reports `status=false` on failure, same as `deleteAuthor`.
+- **Passwords are never populated on a response `User` element.** `UserSOAPController.mapUserDetailsToRequestDTO` only sets `id`/`username`/`role`; the `User` complex type's `password` field exists solely so `CreateUserRequest` can carry a plaintext password in, which `UserService.saveUser` BCrypt-encodes before persisting.
+- There is no `UpdateUserRequest`/optimistic locking: `UserEntity` carries no `@Version` column today, so User SOAP scope is Create/List/Delete only (unlike the full CRUD parity Author/Book have).
+
+**Key files:**
+- `api/soap/UserSOAPController.java` — the `@Endpoint`
+- `exceptions/UserValidationException.java`, `UserServiceException.java` — `@SoapFault(CLIENT)` / `@SoapFault(SERVER)`
+- `src/main/resources/xsd/user.xsd` — `User` complex type + Create/GetUsers/Delete request/response elements, same `targetNamespace` as `author.xsd`/`book.xsd`
+- Tests: `unit/UserSOAPControllerTest.java` (mocked `UserService`/`IdempotencyService`), `integration/UserSOAPIT.java` (create, list, delete, duplicate key, missing JWT → 401)
 
 ---
 
@@ -430,8 +447,9 @@ src/main/java/com/messalas/omniapi/
 │   │   ├── AuthController.java             # POST /api/auth/login → 200/401 JSON
 │   │   └── LoginRequest.java               # Record {username, password}
 │   ├── rest/                               # REST endpoints (@RestController)
-│   │   └── UserRESTController.java         # User CRUD; REST-only today (no SOAP — see implementation-roadmap.md)
+│   │   └── UserRESTController.java         # User CRUD
 │   └── soap/                               # SOAP endpoints (@Endpoint)
+│       └── UserSOAPController.java         # User Create/List/Delete over SOAP, delegates to UserService
 ├── service/                                # Business logic (@Service)
 │   ├── UserService.java                    # User CRUD + loadUserByUsername() (Spring Security UserDetailsService)
 │   ├── IdempotencyService.java             # registerKey() / deleteKey() (REQUIRES_NEW) + cleanupStaleKeys() (@Scheduled)

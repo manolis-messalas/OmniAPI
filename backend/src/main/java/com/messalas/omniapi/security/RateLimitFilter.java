@@ -22,10 +22,15 @@ public class RateLimitFilter implements Filter {
     private static final int LOGIN_CAPACITY = 5;
     // Write ops on /api/rest/**: 20 per minute per IP (A04 abuse protection)
     private static final int WRITE_CAPACITY = 20;
+    // POST /api/ws (SOAP): 100 per minute per IP. SOAP tunnels every operation - read or
+    // write - through POST to a single endpoint, so there's no method-based read/write
+    // split like /api/rest/** gets; the limit has to cover both, hence the higher ceiling.
+    private static final int SOAP_CAPACITY = 100;
     private static final Duration REFILL_PERIOD = Duration.ofMinutes(1);
 
     private final ConcurrentHashMap<String, Bucket> loginBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Bucket> writeBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Bucket> soapBuckets = new ConcurrentHashMap<>();
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
@@ -62,7 +67,17 @@ public class RateLimitFilter implements Filter {
         if (isWriteMethod(method) && path.startsWith("/api/rest/")) {
             return writeBuckets.computeIfAbsent(ip, k -> newBucket(WRITE_CAPACITY));
         }
+        if ("POST".equalsIgnoreCase(method) && isSoapPath(path)) {
+            return soapBuckets.computeIfAbsent(ip, k -> newBucket(SOAP_CAPACITY));
+        }
         return null;
+    }
+
+    // Mirrors the explicit "/api/ws" + "/api/ws/**" matching SecurityConfig uses for the
+    // same reason: Spring-WS's MessageDispatcherServlet serves the exact "/api/ws" path,
+    // which a plain prefix check on "/api/ws/" alone would miss.
+    private boolean isSoapPath(String path) {
+        return "/api/ws".equals(path) || path.startsWith("/api/ws/");
     }
 
     private boolean isWriteMethod(String method) {
