@@ -8,11 +8,16 @@
 
 ### Authentication & Authorization
 
--   OAuth2 Authorization Server
--   PKCE support
--   JWT-based authentication
--   Spring Security
--   HTTPS support
+-   [OAuth2 Authorization Server](Security.md#1a-application-security)
+-   [PKCE support](Security.md#1a-application-security)
+-   [JWT-based authentication](Security.md#1a-application-security)
+-   [Spring Security](Security.md#1a-application-security)
+-   [HTTPS support](Security.md#1a-application-security)
+
+### Application Security
+
+-   [Failed login rate limiting](Security.md#1a-application-security)
+-   [Security HTTP headers](Security.md#1a-application-security) (HSTS, X-Frame-Options, X-Content-Type-Options)
 
 ### Application Quality
 
@@ -37,10 +42,10 @@
 
 ### DevSecOps
 
--   Trivy filesystem vulnerability scanning
--   Trivy container image scanning
--   Gitleaks secret scanning
--   SARIF upload to GitHub Code Scanning
+-   [Trivy filesystem vulnerability scanning](Security.md#1b-devsecops)
+-   [Trivy container image scanning](Security.md#1b-devsecops)
+-   [Gitleaks secret scanning](Security.md#1b-devsecops)
+-   [SARIF upload to GitHub Code Scanning](Security.md#1b-devsecops)
 
 ------------------------------------------------------------------------
 
@@ -62,12 +67,10 @@
 
 -   [ ] RBAC permission matrix
 -   [ ] MFA-ready authentication
--   [ ] Failed login rate limiting
 -   [ ] Account lockout policy
 -   [ ] Security event logging
 -   [ ] Security event dashboard
 -   [ ] Incident register
--   [ ] Security HTTP headers
 -   [ ] Dependency update policy
 
 ### DORA

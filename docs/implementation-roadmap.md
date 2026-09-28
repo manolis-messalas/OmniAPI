@@ -1,6 +1,6 @@
 # OmniAPI — Implementation Roadmap
 
-> **Scope note:** this file describes what is **planned/aspirational** — not yet verified as implemented. For the current, verified state of the codebase, see [`AGENTS.md`](AGENTS.md). When an item here is actually built, move its description there and drop it from this file (or mark ✅ only after confirming against source, not from memory).
+> **Scope note:** this file describes what is **planned/aspirational** — not yet verified as implemented. For the current, verified state of the codebase, see [`docs/Architecture.md`](Architecture.md). When an item here is actually built, move its description there and drop it from this file (or mark ✅ only after confirming against source, not from memory).
 
 OmniAPI's real thesis: one domain (books/authors, deliberately boring) exposed through *every* major API paradigm, built correctly enough to serve as the base for future projects. Below is prioritized by how strongly each item signals seniority and how directly it advances that thesis. ✅ = already evidenced in repo. 🔲 = gap to close.
 
@@ -12,10 +12,12 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 **0b. SOAP** ✅ (rare, strong signal) — `api/soap`, `xsd/`, `wsdl4j`, `spring-ws-core`. Most candidates have never touched WSDL/XSD; you have a contract-first SOAP service reusing the same service layer as REST.
 
+**0b-1. User management over SOAP** 🔲 — `UserService` (`createUser`/`getAllUsers`/`deleteUser`/`loadUserByUsername`) is currently REST-only (`UserRESTController`); CLAUDE.md's invariant requires every operation on both REST and SOAP. Author and Book (including Borrow) are already fully symmetric — User is the one gap. Needs a `UserSOAPController` plus user XSD elements (`CreateUserRequest`/`GetUsersRequest`/`DeleteUserRequest`/etc.) mirroring the existing `AuthorSOAPController`/`BookSOAPController` pattern, plus REST/SOAP integration tests per the CLAUDE.md Definition of Done.
+
 **0c. WebSockets** 🔲
 - *Signal:* Full-duplex, stateful connections vs request/response — and knowing the operational cost (sticky sessions, scaling across pods).
 - *Layer:* Backend / Architecture
-- *Proof point:* `spring-boot-starter-websocket` + STOMP, broadcasting a "book added" event to subscribed clients. Discuss scaling WS across multiple replicas via a Redis pub-sub backplane (ties to Tier 3).
+- *Proof point:* `spring-boot-starter-websocket` + STOMP, broadcasting a "book added" event to subscribed clients. Discuss scaling WS across multiple replicas via a Redis pub-sub backplane (ties to Tier 1a).
 
 **0d. GraphQL** 🔲
 - *Signal:* Understanding over-/under-fetching tradeoffs vs REST, and the N+1 problem unique to graph resolvers.
@@ -58,13 +60,13 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 **3. SonarQube / static analysis in CI** 🔲
 - *Signal:* Distinguishing SAST/code-quality gating (SonarQube) from dependency scanning (Trivy/Snyk) — and treating both as CI gates, not optional reports.
 - *Layer:* Infra
-- *Proof point:* Add a SonarCloud job to `github-actions.yml` (free tier), require its quality gate to pass before merge. Pair with a Trivy/grype image scan using the `security-events: write` permission already declared in the workflow.
+- *Proof point:* Add a SonarCloud job to `github-actions.yml` (free tier), require its quality gate to pass before merge.
 
 ## Tier 4 — Principles (talking points mapped to real files, not recited acronyms)
 
 **4a. ACID** ✅
 - *Layer:* Architecture / Backend
-- *Proof point:* `@Transactional` boundary when creating a book and linking its author atomically. Pair with the implemented optimistic locking (`@Version` on `BookEntity`/`AuthorEntity`, `ObjectOptimisticLockingFailureException` → 409 Conflict) to demonstrate isolation in practice, not just the acronym — see AGENTS.md for the full pattern.
+- *Proof point:* `@Transactional` boundary when creating a book and linking its author atomically. Pair with the implemented optimistic locking (`@Version` on `BookEntity`/`AuthorEntity`, `ObjectOptimisticLockingFailureException` → 409 Conflict) to demonstrate isolation in practice, not just the acronym — see docs/Architecture.md for the full pattern.
 
 **4b. CAP** 🔲 (partial — Postgres CP side exists; requires Tier 1b Elasticsearch for the AP tradeoff)
 - *Layer:* Architecture
@@ -85,23 +87,12 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 - **Multi-dialect persistence** ✅ — H2 (fast unit tests) vs Postgres (high-fidelity integration tests in CI), explicit testing-pyramid reasoning.
 - **Surefire/Failsafe split + JaCoCo** ✅ — unit vs integration test phases, coverage as a CI artifact, not vanity metric.
 - **Staged CI pipeline with artifact handoff** ✅ — unit-tests → frontend-build → docker-build-push → integration-tests, fail-fast ordering, GHCR images per concern (backend/frontend/postgres).
-- **Stateless auth via Spring Security** ✅ — `SecurityFilterChain`, method-level `@PreAuthorize`, locked-down Actuator surface.
-- **Centralized exception handling** 🔲 — upgrade the existing `exceptions` package to `@RestControllerAdvice` returning `ProblemDetail` (RFC 7807) for a consistent error contract across REST *and* a SOAP fault-mapping equivalent.
+- **Stateless auth via Spring Security** ✅ — `SecurityFilterChain`, URL-based authorization (no method-level `@PreAuthorize` yet — see [`docs/Security.md` §2a](Security.md#2a-application-security)), Actuator exposure limited to `health`/`info` (not authentication-gated).
+- **Exception handling response format (`ProblemDetail`)** 🔲 — `RESTExceptionHandler` is already a `@RestControllerAdvice` with a SOAP fault-mapping equivalent (see Architecture.md); remaining gap is migrating the REST error body to `ProblemDetail` (RFC 7807) for a standardized contract.
 
-**Idempotency keys** ✅
-- Implemented for all non-idempotent POST endpoints (`/createAuthor`, `/addBook`, `/addBookAuthor`) and their SOAP equivalents (`CreateAuthorRequest`, `CreateBookRequest`, `CreateBookAuthorRequest`).
-- REST: `Idempotency-Key: <UUID>` header required; missing → 400, duplicate → 409 Conflict.
-- SOAP: `idempotencyKey` element in XSD; missing → `AuthorValidationException`/`BookValidationException` → `FaultCode.CLIENT` fault; duplicate → `DuplicateRequestException` → `FaultCode.CLIENT` fault.
-- `idempotency_keys` table (PK constraint) provides atomic duplicate detection via `saveAndFlush` + catching `DataIntegrityViolationException` — no `existsById + save` race.
-- On business-logic failure the key is deleted in a `REQUIRES_NEW` transaction so the client can safely retry with the same key.
-- Frontend generates one UUID per form open (`useState(() => crypto.randomUUID())`); same key reused for retries.
-- *Possible extension:* response-replay caching in Redis; TTL-based expiry of old keys.
+**Idempotency keys** ✅ — see [`docs/Architecture.md` § "Idempotency Keys"](Architecture.md#idempotency-keys). *Possible extension:* response-replay caching in Redis.
 
-**Optimistic locking** ✅
-- `@Version Long version` on `BookEntity` and `AuthorEntity`; `version` in both DTOs and in the `<Book>`/`<Author>` XSD elements.
-- Service rejects updates missing `version` (400), sets the client-supplied version on the entity before `saveAndFlush()`, catches `ObjectOptimisticLockingFailureException` → `OptimisticLockConflictException`.
-- REST: 409 Conflict via `RESTExceptionHandler`; successful PUT returns the saved DTO with the new incremented version.
-- SOAP: `UpdateBookRequest`/`UpdateAuthorRequest` operations added to both SOAP controllers; conflict surfaces as `@SoapFault(faultCode = FaultCode.CLIENT)`.
+**Optimistic locking** ✅ — see [`docs/Architecture.md` § "Optimistic Locking"](Architecture.md#optimistic-locking).
 
 **Soft delete** 🔲
 - *Signal:* Data durability and audit trail without hard deletes; knowing the pitfalls (unique-constraint collisions, leaking deleted rows into queries, cascade behaviour) separates a senior from a junior.

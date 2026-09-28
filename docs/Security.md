@@ -25,19 +25,19 @@ A01 Broken Access Control · A02 Cryptographic Failures · A03 Injection · A04 
 
 - **DB-backed authentication** — `OmniApiUserDetailsService` (`security/OmniApiUserDetailsService.java`) implements Spring Security's `UserDetailsService`, loading credentials from the `app_user` table via `UserRepository`. The hardcoded `InMemoryUserDetailsManager` is removed. `UserService.saveUser()` BCrypt-hashes passwords before persisting, so credentials stored via the REST API are always hashed. A `UserDataLoader` (`db/UserDataLoader.java`) seeds a default admin user on startup if `app_user` is empty; credentials are configurable via `omniapi.admin.username`/`omniapi.admin.password` (env vars `OMNIAPI_ADMIN_USERNAME`/`OMNIAPI_ADMIN_PASSWORD`, defaulting to `admin`/`admin` for H2/SQLite dev profiles). *(A02, A07)*
 - **OAuth 2.0 Authorization Code + PKCE, JWT access tokens** — OmniAPI is its own self-hosted OAuth2 Authorization Server (`spring-security-oauth2-authorization-server`, `security/oauth/AuthorizationServerConfig.java`), not a delegation to an external IdP. A single public client (`omniapi-spa`, `ClientAuthenticationMethod.NONE`, PKCE mandatory, no client secret) is registered in-memory. `/api/rest/**` is a Resource Server (`oauth2ResourceServer().jwt()` in `SecurityConfig`) validating JWTs signed with an RSA keypair generated in-memory at application startup — **documented limitation**: the signing key rotates on every restart, invalidating prior tokens; acceptable given the 15-minute access-token TTL, swap-in point is a persisted key (mirrors the existing `keystore/omniapi.p12` TLS pattern). No refresh tokens: Spring Authorization Server hardcodes a refusal to issue them to public clients (`ClientAuthenticationMethod.NONE`) on the `authorization_code` grant. The React SPA posts credentials to `POST /api/auth/login` (`api/auth/AuthController.java`), which validates via `AuthenticationManager` (backed by `OmniApiUserDetailsService`), establishes a Spring Security session, and returns 200/401 JSON — the browser then navigates to `/oauth2/authorize` with the session cookie already set, so the Spring login page is **never shown to the user**. *(A07)*
-- **Resource Server session isolation** — the `/api/rest/**` `SecurityFilterChain` (`@Order(2)`) runs with `SessionCreationPolicy.STATELESS`: Spring Security never creates or reads a session for these paths. A `JSESSIONID` cookie from the OAuth2 login step cannot authenticate against the API — bearer JWT is the only accepted credential on that chain. This eliminates the CSRF-exposed session bypass path that existed when `formLogin` and `oauth2ResourceServer` shared a single chain with CSRF disabled. The OAuth2 login chain (`@Order(3)`) retains default session behaviour; session-fixation protection is active via Spring Security's `migrateSession()` default. *(A07)*
+- **Resource Server session isolation** — the `/api/rest/**`, `/api/ws`, and `/api/ws/**` `SecurityFilterChain` (`@Order(2)`) runs with `SessionCreationPolicy.STATELESS`: Spring Security never creates or reads a session for these paths. A `JSESSIONID` cookie from the OAuth2 login step cannot authenticate against the API — bearer JWT is the only accepted credential on that chain. This eliminates the CSRF-exposed session bypass path that existed when `formLogin` and `oauth2ResourceServer` shared a single chain with CSRF disabled. The OAuth2 login chain (`@Order(3)`) retains default session behaviour; session-fixation protection is active via Spring Security's `migrateSession()` default. *(A07)*
 
 #### Authorization
 
-- **URL-based access rule** — `/api/rest/**` and `/api/ws/**` require authentication; all other requests permitted. Enforced via `AuthorizationFilter`. *(A01)*
+- **URL-based access rule** — `/api/rest/**`, `/api/ws`, and `/api/ws/**` require authentication; all other requests permitted. Enforced via `AuthorizationFilter`. *(A01)*
 
-**Active filter chains (verified against `AuthorizationServerConfig`/`SecurityConfig`/`TestSecurityConfig`, not the Spring Security default set):** there are now three `SecurityFilterChain` beans outside the test profile — `@Order(1)` in `AuthorizationServerConfig` matches only the Authorization Server's own endpoints (`/oauth2/*`, OIDC discovery); `@Order(2)` in `SecurityConfig` matches `/api/rest/**` exclusively as a `STATELESS` Resource Server (bearer JWT only, session never created or consulted); `@Order(3)` in `SecurityConfig` is the catch-all that serves `/login` via `formLogin()` and permits everything else.
+**Active filter chains (verified against `AuthorizationServerConfig`/`SecurityConfig`/`TestSecurityConfig`, not the Spring Security default set):** there are now three `SecurityFilterChain` beans outside the test profile — `@Order(1)` in `AuthorizationServerConfig` matches only the Authorization Server's own endpoints (`/oauth2/*`, OIDC discovery); `@Order(2)` in `SecurityConfig` matches `/api/rest/**`, `/api/ws`, and `/api/ws/**` as a `STATELESS` Resource Server (bearer JWT only, session never created or consulted); `@Order(3)` in `SecurityConfig` is the catch-all that serves `/login` via `formLogin()` and permits everything else (SOAP is not part of that "everything else" — it's already claimed by chain 2).
 ```mermaid
 flowchart TD
     Client([Client])
 
     subgraph Tomcat["Servlet Container · Tomcat"]
-        REDIR["HTTP :8080 — SecurityConstraint\n302 redirect → HTTPS :8443\nHttpToHttpsRedirectConfig"]
+        REDIR["HTTP :8080 — SecurityConstraint\n302 redirect → HTTPS :9090\nHttpToHttpsRedirectConfig"]
         RLF["RateLimitFilter · order -101\nPOST /api/auth/login: 5 req/min/IP\nwrite ops /api/rest/**: 20 req/min/IP"]
         DFP["DelegatingFilterProxy · order -100"]
     end
@@ -58,8 +58,8 @@ flowchart TD
     CTRL["REST / SOAP Controllers"]
 
     Client -->|"HTTP :8080"| REDIR
-    REDIR -.->|"302 to HTTPS :8443"| Client
-    Client -->|"HTTPS :8443"| RLF
+    REDIR -.->|"302 to HTTPS :9090"| Client
+    Client -->|"HTTPS :9090"| RLF
     RLF -.->|"HTTP 429 + Retry-After"| Client
     RLF --> DFP
     DFP -->|"oauth2 / OIDC endpoints"| C1

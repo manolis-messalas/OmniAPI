@@ -1,4 +1,4 @@
-# AGENTS.md - OmniAPI Development Guide
+# Architecture.md - OmniAPI Development Guide
 
 > **Scope note:** this file describes what is **already implemented** and verified against the current codebase. For planned/aspirational work (Kubernetes, Kafka, GraphQL, gRPC, WebSockets, etc.), see [`docs/implementation-roadmap.md`](implementation-roadmap.md). Do not add 🔲/planned items here — they belong in the roadmap.
 
@@ -19,11 +19,11 @@
 
 ### Request Flow: Controller → Service → Repository
 1. **API Layer** (`api/rest/`, `api/soap/`)
-   - REST: `AuthorRESTController`, `BooksRESTController` at `/api/rest` (e.g., GET `/api/rest/authors`)
-   - SOAP: `AuthorSOAPController`, `BookSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service`
+   - REST: `AuthorRESTController`, `BooksRESTController`, `UserRESTController` at `/api/rest` (e.g., GET `/api/rest/authors`)
+   - SOAP: `AuthorSOAPController`, `BookSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service` — `UserService` has no SOAP endpoint yet (tracked as a gap in `implementation-roadmap.md`)
 
 2. **Service Layer** (`service/`)
-   - `AuthorService.java`, `BookService.java` - Business logic + transactional boundaries
+   - `AuthorService.java`, `BookService.java`, `UserService.java` - Business logic + transactional boundaries
    - Dependency inject repositories; handle `EntityNotFoundException` at service level
    - Example: `BookService.saveBookAuthor(BookAuthorDTO)` returns void but service handles persistence
 
@@ -330,7 +330,7 @@ frontend/
 # Run unit tests only (Surefire)
 ./mvnw test
 
-# Run integration tests only (Failsafe, *IT.java)
+# unit + integration tests + JaCoCo check
 ./mvnw verify
 
 # Check test coverage report
@@ -358,19 +358,13 @@ docker-compose down       # Stops container
 - **`SecurityConfig.java`** (`@Profile("!test")`):
   - `@Order(2)` `resourceServerFilterChain` — matches `/api/rest/**`, `/api/ws`, and `/api/ws/**`, `SessionCreationPolicy.STATELESS` (no session created or read), bearer JWT required (`oauth2ResourceServer().jwt()`). JSESSIONID cannot authenticate here.
     - The matcher is built from explicit `AntPathRequestMatcher`s wrapped in an `OrRequestMatcher`, not the `securityMatcher(String...)` overload's default MVC-aware matcher. `/api/ws` is served by a separate `MessageDispatcherServlet` (Spring-WS), not the MVC `DispatcherServlet`, so the MVC-aware matcher never recognizes it — SOAP requests would otherwise silently fall through to chain 3 with the Bearer token accepted but never validated. `/api/ws` (no trailing segment) is listed alongside `/api/ws/**` because that's the exact base path Spring-WS listens on.
-  - `@Order(3)` `defaultFilterChain` — catch-all `/**`, `formLogin()` serves `/login` for the OAuth2 resource-owner step, `anyRequest().permitAll()` for SOAP, actuator, `/api/auth/login`, etc.
+  - `@Order(3)` `defaultFilterChain` — catch-all `/**`, `formLogin()` serves `/login` for the OAuth2 resource-owner step, `anyRequest().permitAll()` for actuator, h2-console, `/api/auth/login`, etc. (SOAP is **not** in this chain — `/api/ws`/`/api/ws/**` are claimed by chain 2 above and require a bearer JWT.)
 - **Test Profile**: `TestSecurityConfig` with `@Profile("test")` permits all requests for testing
 - **CSRF**: Disabled on all three chains (REST API + SPA clients don't use CSRF cookies)
 
 ### Key Filters (In Order)
-1. `SecurityContextHolderFilter` → Load authentication
-2. `AuthorizationFilter` → Check permissions (A01 Broken Access Control)
-3. `BearerTokenAuthenticationFilter` → Validate JWT on `/api/rest/**` (A07)
-4. `UsernamePasswordAuthenticationFilter` → Process `/login` form submissions for the OAuth2 resource-owner step (A07)
-5. `HeaderWriterFilter` → Add security headers (A03, A05)
-6. `ExceptionTranslationFilter` → Handle auth errors (A05)
 
-Note: `CsrfFilter` is **not** in any non-test chain — all three call `.csrf(AbstractHttpConfigurer::disable)`. `UsernamePasswordAuthenticationFilter` is present only on chain 3, not on the Resource Server chain — a JSESSIONID cannot authenticate against `/api/rest/**` or `/api/ws/**`.
+See the filter-chain diagrams in [`docs/Security.md`](Security.md) for the full ordered filter list per chain (Authorization Server, Resource Server, catch-all).
 
 ### HTTPS / TLS (opt-in)
 
@@ -394,7 +388,7 @@ Off by default — local dev, tests, and CI all keep running on plain HTTP unles
 ### Add a New REST Endpoint
 1. Create method in service (e.g., `AuthorService.searchByName(String)`)
 2. Add `@GetMapping` or `@PostMapping` in controller (e.g., `AuthorRESTController`)
-3. Map entities to DTOs in controller before response
+3. Map entities to DTOs in the service layer (MapStruct), not the controller
 4. Write unit test for controller + service layer
 5. Ensure 80% coverage; run `./mvnw verify`
 
@@ -436,8 +430,10 @@ src/main/java/com/messalas/omniapi/
 │   │   ├── AuthController.java             # POST /api/auth/login → 200/401 JSON
 │   │   └── LoginRequest.java               # Record {username, password}
 │   ├── rest/                               # REST endpoints (@RestController)
+│   │   └── UserRESTController.java         # User CRUD; REST-only today (no SOAP — see implementation-roadmap.md)
 │   └── soap/                               # SOAP endpoints (@Endpoint)
 ├── service/                                # Business logic (@Service)
+│   ├── UserService.java                    # User CRUD + loadUserByUsername() (Spring Security UserDetailsService)
 │   ├── IdempotencyService.java             # registerKey() / deleteKey() (REQUIRES_NEW) + cleanupStaleKeys() (@Scheduled)
 │   └── BorrowService.java                  # Idempotent borrowBook(): decrements BookEntity.remainingBooks
 ├── repository/                             # Data access (JpaRepository)
@@ -484,7 +480,7 @@ src/test/java/com/messalas/omniapi/
 1. **Enable SQL logging**: Set `spring.jpa.show-sql=true` in profile properties (already enabled for debugging profiles)
 2. **Check active profile**: Most issues stem from wrong profile—use `./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=h2"` explicitly
 3. **SOAP namespace mismatch**: Verify XSD file namespace URL matches `@PayloadRoot(namespace=...)` in controller
-4. **MapStruct code not generated**: Run `./mvnw clean compile` to trigger annotation processing; check `target/generated-sources/xjc/`
+4. **MapStruct code not generated**: Run `./mvnw clean compile` to trigger annotation processing; check `target/generated-sources/annotations/` (MapStruct/Lombok output — JAXB/XJC SOAP classes go to `target/generated-sources/xjc/` instead)
 5. **H2 console**: When using h2 profile, browse to `http://localhost:9090/h2-console` (credentials: user=sa, password=password)
 6. **Build failures**: Always run `./mvnw clean` before `package` if stale generated classes cause issues
 
@@ -501,7 +497,7 @@ To troubleshoot or run SQL commands directly against the running Postgres contai
 docker exec -it omniapi-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 
 # Run a query directly
-docker container exec -it omniapi-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c  "SELECT * FROM user";
+docker container exec -it omniapi-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c  "SELECT * FROM app_user";
 ```
 
 Once connected, you can run SQL queries:
