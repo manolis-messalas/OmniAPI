@@ -11,7 +11,6 @@ import com.messalas.omniapi.service.IdempotencyService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
 import org.springframework.ws.server.endpoint.annotation.Endpoint;
 import org.springframework.ws.server.endpoint.annotation.PayloadRoot;
 import org.springframework.ws.server.endpoint.annotation.RequestPayload;
@@ -166,7 +165,7 @@ public class BookSOAPController {
 
         try{
             BookDTO bookDTO = bookService.findBookByName(request.getName());
-            ResponseEntity.ok(mapBookDTOToRequestDTO(bookDTO));
+            response.setBook(mapBookDTOToRequestDTO(bookDTO));
         } catch (Exception e) {
             log.error("Error fetching book", e);
         }

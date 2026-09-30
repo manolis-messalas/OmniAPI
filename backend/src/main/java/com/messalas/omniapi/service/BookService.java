@@ -61,7 +61,7 @@ public class BookService {
 
     public BookDTO findBookByName(String bookName){
         BookEntity bookEntity = bookRepository.findByName(bookName).
-                orElseThrow(() -> new IllegalArgumentException("Book not found with name: " + bookName));
+                orElseThrow(() -> new EntityNotFoundException("Book not found with name: " + bookName));
         return BookMapper.INSTANCE.bookEntityToBookDTO(bookEntity);
     }
 

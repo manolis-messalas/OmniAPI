@@ -222,7 +222,7 @@ public class SOAPControllersTest {
         logger.info("Starting testGetAuthor_NotFound");
 
         when(authorService.getAuthorById(authorId))
-                .thenThrow(new IllegalArgumentException("Author not found"));
+                .thenThrow(new jakarta.persistence.EntityNotFoundException("Author not found"));
 
         GetAuthorResponse response = authorSOAPController.getAuthor(request);
 
@@ -604,6 +604,10 @@ public class SOAPControllersTest {
         GetBookResponse response = bookSOAPController.getBook(request);
 
         assertNotNull(response);
+        assertNotNull(response.getBook());
+        assertEquals("Test Book", response.getBook().getName());
+        assertEquals("2024", response.getBook().getPublicationYear());
+        assertEquals("Test Author", response.getBook().getAuthorName());
         verify(bookService).findBookByName("Test Book");
 
         logger.info("testGetBook_Success completed successfully");

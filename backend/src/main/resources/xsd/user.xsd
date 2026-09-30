@@ -32,6 +32,23 @@
         </xs:complexType>
     </xs:element>
 
+    <!-- Request and Response for GetUser operation -->
+    <xs:element name="GetUserRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="username" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetUserResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="user" type="tns:User" minOccurs="0" maxOccurs="1"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
     <!-- Request and Response for GetUsers operation -->
     <xs:element name="GetUsersRequest">
         <xs:complexType>

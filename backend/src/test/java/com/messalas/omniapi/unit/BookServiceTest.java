@@ -232,8 +232,8 @@ public class BookServiceTest {
 
         when(bookRepository.findByName(bookName)).thenReturn(Optional.empty());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        EntityNotFoundException exception = assertThrows(
+                EntityNotFoundException.class,
                 () -> bookService.findBookByName(bookName)
         );
 

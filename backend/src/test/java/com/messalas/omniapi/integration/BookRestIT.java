@@ -95,7 +95,7 @@ public class BookRestIT {
         logger.info("Starting testGetBookByName_NotFound with name: {}", bookName);
 
         mockMvc.perform(get("/api/rest/book/{name}", bookName))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
 
         logger.info("testGetBookByName_NotFound completed successfully");
     }
@@ -223,7 +223,7 @@ public class BookRestIT {
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/rest/book/{name}", bookNameToDelete))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message", containsString("Book not found")));
 
         logger.info("testDeleteBook_Success completed successfully");

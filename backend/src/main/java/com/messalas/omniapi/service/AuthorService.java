@@ -54,7 +54,7 @@ public class AuthorService {
 
     public AuthorDTO getAuthorById(Long authorId) {
         AuthorEntity authorEntity = authorRepository.findById(authorId)
-                .orElseThrow(() -> new IllegalArgumentException("Author not found with ID: " + authorId));
+                .orElseThrow(() -> new EntityNotFoundException("Author not found with ID: " + authorId));
         return AuthorMapper.INSTANCE.authorEntityToAuthorDTO(authorEntity);
     }
 

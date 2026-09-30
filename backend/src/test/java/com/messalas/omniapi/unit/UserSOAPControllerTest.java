@@ -245,6 +245,53 @@ public class UserSOAPControllerTest {
     }
 
     @Test
+    public void testGetUser_Success() {
+        GetUserRequest request = new GetUserRequest();
+        request.setUsername("Alice");
+
+        UserDetails userDetails = UserDetails.builder()
+                .id(1L)
+                .username("Alice")
+                .password("hashed-1")
+                .role("ROLE_USER")
+                .build();
+
+        logger.info("Starting testGetUser_Success");
+
+        when(userService.loadUserByUsername("Alice")).thenReturn(userDetails);
+
+        GetUserResponse response = userSOAPController.getUser(request);
+
+        assertNotNull(response);
+        assertNotNull(response.getUser());
+        assertEquals("Alice", response.getUser().getUsername());
+        assertEquals("ROLE_USER", response.getUser().getRole());
+        assertNull(response.getUser().getPassword());
+        verify(userService).loadUserByUsername("Alice");
+
+        logger.info("testGetUser_Success completed successfully");
+    }
+
+    @Test
+    public void testGetUser_NotFound() {
+        GetUserRequest request = new GetUserRequest();
+        request.setUsername("Ghost");
+
+        logger.info("Starting testGetUser_NotFound");
+
+        when(userService.loadUserByUsername("Ghost"))
+                .thenThrow(new org.springframework.security.core.userdetails.UsernameNotFoundException("User not found: Ghost"));
+
+        GetUserResponse response = userSOAPController.getUser(request);
+
+        assertNotNull(response);
+        assertNull(response.getUser());
+        verify(userService).loadUserByUsername("Ghost");
+
+        logger.info("testGetUser_NotFound completed successfully");
+    }
+
+    @Test
     public void testMapUserDetailsToRequestDTO_NeverIncludesPassword() {
         UserDetails userDetails = UserDetails.builder()
                 .id(5L)

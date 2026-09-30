@@ -93,7 +93,7 @@ public class AuthorRestIT {
         logger.info("Starting testGetAuthorById_NotFound with ID: {}", authorId);
 
         mockMvc.perform(get("/api/rest/author/{id}", authorId))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
 
         logger.info("testGetAuthorById_NotFound completed successfully");
     }
@@ -160,7 +160,7 @@ public class AuthorRestIT {
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/rest/author/{id}", authorIdToDelete))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message", containsString("Author not found")));
 
         logger.info("testDeleteAuthor_Success completed successfully");

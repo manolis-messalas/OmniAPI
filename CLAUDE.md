@@ -5,10 +5,11 @@ GraphQL/gRPC/WebSockets planned). Spring Boot 3.5.8 / Java 23 backend,
 React 18 + Vite frontend in `frontend/`. Package: `com.messalas.omniapi`.
 
 ## Commands
-- Backend unit tests: `./mvnw test`
-- Full verification (unit + IT + JaCoCo ≥80%): `./mvnw verify`
-- Regenerate SOAP classes after XSD changes: `./mvnw clean compile`
-- Run: `./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=h2"`
+All `mvnw` commands run from `backend/` (that's where the wrapper and `pom.xml` live, not the repo root).
+- Backend unit tests: `cd backend && ./mvnw test`
+- Full verification (unit + IT + JaCoCo ≥80%): `cd backend && ./mvnw verify`
+- Regenerate SOAP classes after XSD changes: `cd backend && ./mvnw clean compile`
+- Run: `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=h2"`
 - Frontend: `cd frontend && npm run build`
 
 ## Invariants (never break)

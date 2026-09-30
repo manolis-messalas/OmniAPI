@@ -143,8 +143,8 @@ public class AuthorServiceTest {
 
         when(authorRepository.findById(authorId)).thenReturn(Optional.empty());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        EntityNotFoundException exception = assertThrows(
+                EntityNotFoundException.class,
                 () -> authorService.getAuthorById(authorId)
         );
 

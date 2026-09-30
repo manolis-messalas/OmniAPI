@@ -123,6 +123,39 @@ public class UserSOAPIT extends OAuth2TestSupport {
     }
 
     @Test
+    public void testGetUser_Success() {
+        logger.info("Starting testGetUser_Success");
+
+        String username = uniqueUsername();
+        sendWithAuth(buildCreateUserRequest(UUID.randomUUID().toString(), username));
+
+        GetUserRequest request = new GetUserRequest();
+        request.setUsername(username);
+        GetUserResponse response = (GetUserResponse) sendWithAuth(request);
+
+        assertNotNull(response);
+        assertNotNull(response.getUser());
+        assertEquals(username, response.getUser().getUsername());
+        assertNull(response.getUser().getPassword());
+
+        logger.info("testGetUser_Success completed");
+    }
+
+    @Test
+    public void testGetUser_NotFound() {
+        logger.info("Starting testGetUser_NotFound");
+
+        GetUserRequest request = new GetUserRequest();
+        request.setUsername("does-not-exist-" + UUID.randomUUID());
+        GetUserResponse response = (GetUserResponse) sendWithAuth(request);
+
+        assertNotNull(response);
+        assertNull(response.getUser());
+
+        logger.info("testGetUser_NotFound completed");
+    }
+
+    @Test
     public void testDeleteUser_Success() {
         logger.info("Starting testDeleteUser_Success");
 

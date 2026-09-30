@@ -111,7 +111,7 @@ public class AuthorSOAPController {
             AuthorDTO authorDTO = authorService.getAuthorById(request.getId());
             response.setAuthor(mapAuthorDTOToRequestDTO(authorDTO));
 
-        } catch (IllegalArgumentException e) {
+        } catch (jakarta.persistence.EntityNotFoundException e) {
             log.warn("Author not found: {}", e.getMessage());
             response.setAuthor(null);
 

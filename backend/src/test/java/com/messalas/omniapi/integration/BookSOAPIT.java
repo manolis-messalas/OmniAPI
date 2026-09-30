@@ -83,6 +83,35 @@ public class BookSOAPIT extends OAuth2TestSupport {
     }
 
     @Test
+    public void testGetBook_Success() {
+        logger.info("Starting testGetBook_Success");
+
+        bookshelf.generated.BookAuthorDTO bookAuthorDTO = new bookshelf.generated.BookAuthorDTO();
+        bookAuthorDTO.setBookName("SOAP GetBook Test");
+        bookAuthorDTO.setPublicationYear("2024");
+        bookAuthorDTO.setAuthorName("SOAP GetBook Author");
+        bookAuthorDTO.setDateOfBirth("1 Jan 1990");
+        bookAuthorDTO.setCountryOfOrigin("TestLand");
+
+        CreateBookAuthorRequest createRequest = new CreateBookAuthorRequest();
+        createRequest.setIdempotencyKey(UUID.randomUUID().toString());
+        createRequest.setBookAuthorDTO(bookAuthorDTO);
+        sendWithAuth(createRequest);
+
+        GetBookRequest request = new GetBookRequest();
+        request.setName("SOAP GetBook Test");
+        GetBookResponse response = (GetBookResponse) sendWithAuth(request);
+
+        assertNotNull(response);
+        assertNotNull(response.getBook());
+        assertEquals("SOAP GetBook Test", response.getBook().getName());
+        assertEquals("2024", response.getBook().getPublicationYear());
+        assertEquals("SOAP GetBook Author", response.getBook().getAuthorName());
+
+        logger.info("testGetBook_Success completed");
+    }
+
+    @Test
     public void testCreateBookAuthor_Success() {
         logger.info("Starting testCreateBookAuthor_Success");
 

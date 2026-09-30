@@ -37,7 +37,7 @@
    - Spring Data JPA extending `JpaRepository<Entity, Long>`
    - Example: `AuthorRepository.findById(Long)` returns `Optional<AuthorEntity>`
 
-### Database Configuration Profiles (`src/main/resources/application-*.properties`)
+### Database Configuration Profiles (`backend/src/main/resources/application-*.properties`)
 - **h2**: In-memory, auto-creates schema, pre-populates from `db_scripts/h2data.sql`, enables `/h2-console`
 - **postgres**: External PostgreSQL (via Docker), updates existing schema via `PostgresDatabaseLoader` CommandLineRunner
 - **sqlite**: File-based persistence to `omniapidb.db`, includes sample data
@@ -97,13 +97,13 @@ public interface AuthorMapper {
 
 ### SOAP Namespace & Code Generation
 - **WSDL Namespace**: All SOAP endpoints bind to `http://spring.io/guides/gs-producing-web-service`
-- **XSD Files** in `src/main/resources/xsd/` auto-generate Java classes in `target/generated-sources/xjc/` with package `bookshelf.generated`
+- **XSD Files** in `backend/src/main/resources/xsd/` auto-generate Java classes in `target/generated-sources/xjc/` with package `bookshelf.generated`
 - Controllers use `@Endpoint`, `@PayloadRoot(namespace=..., localPart="...")`, `@ResponsePayload` annotations
 - SOAP requests must use correct XML namespace in request payloads
 
 ### Exception Handling
 - Custom exceptions (e.g., `AuthorServiceException`, `BookValidationException`) in `exceptions/`
-- Service layer throws `EntityNotFoundException` for missing records (caught by controllers)
+- Service layer throws `EntityNotFoundException` for missing records (caught by controllers); `UserService.loadUserByUsername` is the one exception, throwing Spring Security's `UsernameNotFoundException` instead — both are mapped to 404 by `RESTExceptionHandler`
 - SOAP fault mapping via `@SoapFault(faultCode = FaultCode.SERVER)`
 - `OptimisticLockConflictException` — annotated `@SoapFault(faultCode = FaultCode.CLIENT)`; caught by `RESTExceptionHandler` as **409 Conflict** for REST callers
 
@@ -113,7 +113,7 @@ public interface AuthorMapper {
 
 ### Idempotency Keys
 
-`POST /api/rest/createAuthor`, `POST /api/rest/addBook`, and `POST /api/rest/addBookAuthor` require an `Idempotency-Key: <UUID>` request header.
+`POST /api/rest/createAuthor`, `POST /api/rest/addBook`, `POST /api/rest/addBookAuthor`, and `POST /api/rest` (create user) require an `Idempotency-Key: <UUID>` request header.
 
 **Contract:**
 - Missing or blank key → **400 Bad Request**.
@@ -124,7 +124,7 @@ public interface AuthorMapper {
 
 **Frontend:** `AuthorForm.jsx` and `BookForm.jsx` generate a UUID via `crypto.randomUUID()` in `useState` initializer (once per form open). The same key is reused for any retry of that submit. A new form open means a new key — a new logical operation.
 
-**SOAP equivalent:** `idempotencyKey` is an optional `xs:string` element added to `CreateAuthorRequest`, `CreateBookRequest`, and `CreateBookAuthorRequest` in the XSD. The SOAP controllers validate its presence (missing → `AuthorValidationException`/`BookValidationException` → `FaultCode.CLIENT` SOAP fault), call `IdempotencyService.registerKey()`, and on duplicate `DuplicateRequestException` is annotated `@SoapFault(faultCode = FaultCode.CLIENT)` so Spring WS maps it to a client SOAP fault automatically.
+**SOAP equivalent:** `idempotencyKey` is an optional `xs:string` element added to `CreateAuthorRequest`, `CreateBookRequest`, `CreateBookAuthorRequest`, and `CreateUserRequest` in the XSD. The SOAP controllers validate its presence (missing → `AuthorValidationException`/`BookValidationException`/`UserValidationException` → `FaultCode.CLIENT` SOAP fault), call `IdempotencyService.registerKey()`, and on duplicate `DuplicateRequestException` is annotated `@SoapFault(faultCode = FaultCode.CLIENT)` so Spring WS maps it to a client SOAP fault automatically.
 
 **Key files:**
 - `model/entities/IdempotencyKeyEntity.java` — JPA entity mapping to `idempotency_keys` table
@@ -132,9 +132,9 @@ public interface AuthorMapper {
 - `exceptions/DuplicateRequestException.java` — maps to 409 via `RESTExceptionHandler`
 - `service/IdempotencyService.java` — `registerKey()`, `deleteKey()` (both `REQUIRES_NEW`), `cleanupStaleKeys()` (scheduled)
 - `security/SchedulingConfig.java` — `@EnableScheduling` + virtual-thread `ThreadPoolTaskScheduler` bean
-- `api/rest/AuthorRESTController.java`, `BooksRESTController.java` — enforce header, wrap service calls
-- `api/soap/AuthorSOAPController.java`, `BookSOAPController.java` — read `request.getIdempotencyKey()`, same guard + rollback pattern
-- `src/main/resources/xsd/author.xsd`, `book.xsd`, `bookshelf.xsd` — `idempotencyKey` element on create requests
+- `api/rest/AuthorRESTController.java`, `BooksRESTController.java`, `UserRESTController.java` — enforce header, wrap service calls
+- `api/soap/AuthorSOAPController.java`, `BookSOAPController.java`, `UserSOAPController.java` — read `request.getIdempotencyKey()`, same guard + rollback pattern
+- `backend/src/main/resources/xsd/author.xsd`, `book.xsd`, `bookshelf.xsd`, `user.xsd` — `idempotencyKey` element on create requests
 - `src/api/authorsApi.js`, `booksApi.js` — pass `idempotencyKey` as second argument
 - `components/authors/AuthorForm.jsx`, `components/books/BookForm.jsx` — generate key on mount
 
@@ -174,7 +174,7 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 - `exceptions/OptimisticLockConflictException.java` — `@SoapFault(faultCode = FaultCode.CLIENT)`
 - `exceptions/RESTExceptionHandler.java` — maps `OptimisticLockConflictException` → 409
 - `api/soap/BookSOAPController.java`, `AuthorSOAPController.java` — `UpdateBookRequest`/`UpdateAuthorRequest` operations with version propagation
-- `src/main/resources/xsd/book.xsd`, `author.xsd` — `<version>` element added to `Book`/`Author` complex types
+- `backend/src/main/resources/xsd/book.xsd`, `author.xsd` — `<version>` element added to `Book`/`Author` complex types
 
 ### Book Borrowing (Idempotent)
 
@@ -196,7 +196,7 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 - `exceptions/BookNotAvailableException.java` — `@SoapFault(faultCode = FaultCode.CLIENT)`; mapped to 409 by `RESTExceptionHandler`
 - `api/rest/BorrowRESTController.java` — `POST /api/rest/books/{id}/borrow`
 - `api/soap/BorrowSOAPController.java` — `BorrowBookRequest`/`BorrowBookResponse` `@Endpoint`
-- `src/main/resources/xsd/book.xsd` — `BorrowBookRequest`/`BorrowBookResponse` elements
+- `backend/src/main/resources/xsd/book.xsd` — `BorrowBookRequest`/`BorrowBookResponse` elements
 - `components/books/BookForm.jsx`, `BookList.jsx` — `remainingBooks` input field and "Available" column
 - Tests: `unit/BorrowServiceTest.java` (mocked repository/IdempotencyService), `integration/BorrowRestIT.java`, `integration/BorrowSOAPIT.java`
 
@@ -207,23 +207,25 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 `UserSOAPController` exposes `UserService`'s existing operations (`saveUser`, `getAllUsers`, `deleteUser`) over SOAP at `/api/ws`, mirroring the `AuthorSOAPController`/`BookSOAPController` pattern — no new logic was added to `UserService` itself.
 
 **Contract:**
-- `CreateUserRequest { idempotencyKey?, user: User }` / `CreateUserResponse { userId, message }` — same `idempotencyKey` guard + `IdempotencyService` register/delete pattern as `createAuthor`/`createBook`. Missing/blank key → `UserValidationException` (`FaultCode.CLIENT`); duplicate key → `DuplicateRequestException` (`FaultCode.CLIENT`); other failures → `UserServiceException` (`FaultCode.SERVER`), key released for retry.
-- `GetUsersRequest {}` / `GetUsersResponse { users: User* }` — lists all users (there is no single-user `GetUserRequest`; `UserService` only exposes `getAllUsers()`, matching the "no new logic" constraint). Failures are swallowed and logged, returning an empty list, same as `getAuthors`.
+- `CreateUserRequest { idempotencyKey?, user: User }` / `CreateUserResponse { userId, message }` — same `idempotencyKey` guard + `IdempotencyService` register/delete pattern as `createAuthor`/`createBook`, and matched on the REST side by `UserRESTController.createUser` (also requires the `Idempotency-Key` header). Missing/blank key → `UserValidationException` (`FaultCode.CLIENT`) on SOAP / 400 on REST; duplicate key → `DuplicateRequestException` (`FaultCode.CLIENT`) on SOAP, the same shared exception class on REST → 409 either way, key released for retry. Any other failure from `UserService.saveUser` propagates unwrapped: on SOAP it's caught and rethrown as `UserServiceException` (`FaultCode.SERVER`); on REST it passes straight to `RESTExceptionHandler`, landing on 500 unless it happens to match a more specific handler (e.g. `IllegalArgumentException` → 400) — the two are not the same exception class, just parallel outcomes.
+- `GetUserRequest { username }` / `GetUserResponse { user? }` — single-user lookup via `UserService.loadUserByUsername()`, mirroring REST's `GET /api/rest/{username}`. Unknown username → `UsernameNotFoundException`: on SOAP it's caught and returned as an empty response (`user` unset), same pattern as `AuthorSOAPController.getAuthor`; on REST it's mapped by `RESTExceptionHandler` to **404**, consistent with `getAuthorById`/`findBookByName`.
+- `GetUsersRequest {}` / `GetUsersResponse { users: User* }` — lists all users. Failures are swallowed and logged, returning an empty list, same as `getAuthors`.
 - `DeleteUserRequest { userId }` / `DeleteUserResponse { status }` — swallows all exceptions and reports `status=false` on failure, same as `deleteAuthor`.
 - **Passwords are never populated on a response `User` element.** `UserSOAPController.mapUserDetailsToRequestDTO` only sets `id`/`username`/`role`; the `User` complex type's `password` field exists solely so `CreateUserRequest` can carry a plaintext password in, which `UserService.saveUser` BCrypt-encodes before persisting.
-- There is no `UpdateUserRequest`/optimistic locking: `UserEntity` carries no `@Version` column today, so User SOAP scope is Create/List/Delete only (unlike the full CRUD parity Author/Book have).
+- There is no `UpdateUserRequest`/optimistic locking: `UserEntity` carries no `@Version` column today, so User SOAP scope is Create/Get/List/Delete only (unlike the full CRUD parity Author/Book have).
 
 **Key files:**
+- `api/rest/UserRESTController.java` — REST side; `getUser(username)` not-found path relies on `RESTExceptionHandler`'s `UsernameNotFoundException` → 404 mapping
 - `api/soap/UserSOAPController.java` — the `@Endpoint`
 - `exceptions/UserValidationException.java`, `UserServiceException.java` — `@SoapFault(CLIENT)` / `@SoapFault(SERVER)`
-- `src/main/resources/xsd/user.xsd` — `User` complex type + Create/GetUsers/Delete request/response elements, same `targetNamespace` as `author.xsd`/`book.xsd`
-- Tests: `unit/UserSOAPControllerTest.java` (mocked `UserService`/`IdempotencyService`), `integration/UserSOAPIT.java` (create, list, delete, duplicate key, missing JWT → 401)
+- `backend/src/main/resources/xsd/user.xsd` — `User` complex type + Create/GetUser/GetUsers/Delete request/response elements, same `targetNamespace` as `author.xsd`/`book.xsd`
+- Tests: `unit/UserSOAPControllerTest.java` (mocked `UserService`/`IdempotencyService`; create, get user found/not-found, list, delete), `integration/UserSOAPIT.java` (create, get user found/not-found, list, delete, duplicate key, missing JWT → 401), `integration/UserRestIT.java` (get user found/not-found over REST)
 
 ---
 
 ## Testing Patterns
 
-### Unit Tests (`src/test/java/**/*Test.java`)
+### Unit Tests (`backend/src/test/java/**/*Test.java`)
 - Use `@ExtendWith(MockitoExtension.class)` for mocking
 - REST controller tests: `@WebMvcTest(controllers={...})` with `@MockBean` for services
 - Service tests: `@InjectMocks` service + `@Mock` repositories
@@ -247,7 +249,7 @@ public class AuthorServiceTest {
 }
 ```
 
-### Integration Tests (`src/test/java/**/*IT.java`)
+### Integration Tests (`backend/src/test/java/**/*IT.java`)
 - Use `@SpringBootTest(webEnvironment = RANDOM_PORT)` with `@ActiveProfiles("h2")`
 - SOAP tests: Setup `Jaxb2Marshaller` in `@BeforeEach` with context path `"bookshelf.generated"`
 - Create `WebServiceTemplate` and set marshaller/unmarshaller + URI `"http://localhost:" + port + "/api/ws"`
@@ -300,8 +302,9 @@ frontend/
     │   └── AuthContext.jsx # Stores JWT access token in localStorage (key: omniapi_access_token)
     ├── api/
     │   ├── client.js       # Axios instance, injects Authorization: Bearer header on every request
-    │   ├── authorsApi.js   # getAuthors, getAuthor, createAuthor, updateAuthor, deleteAuthor
-    │   └── booksApi.js     # getBooks, addBook, addBookAuthor, updateBook, deleteBook
+    │   ├── apiConfig.js    # Runtime REST/SOAP protocol-switching config (see below) — SOAP envelope build/parse, per-type endpoints/headers
+    │   ├── authorsApi.js   # getAuthors, getAuthor, createAuthor, updateAuthor, deleteAuthor — each takes an optional apiType
+    │   └── booksApi.js     # getBooks, addBook, addBookAuthor, updateBook, deleteBook — each takes an optional apiType
     ├── pages/
     │   ├── LoginPage.jsx        # Redirects to the backend's /oauth2/authorize with PKCE params
     │   ├── OAuthCallbackPage.jsx # Exchanges the authorization code for a JWT at /oauth2/token
@@ -314,6 +317,12 @@ frontend/
             ├── BookList.jsx    # Table with inline Edit/Delete; opens BookForm panel
             └── BookForm.jsx    # Shared create/update form; author selected from dropdown
 ```
+
+### Runtime API Protocol Switching (`api/apiConfig.js`)
+
+`authorsApi.js` and `booksApi.js` are built around a shared `apiType` parameter (default `'rest-default'`) rather than being pure REST wrappers. `apiConfig.js` defines five selectable types — `rest-default`, `soap`, `rest-caching` (REST + client cache-hint headers), `soap-validation` (SOAP + a strict-validation header), and `hybrid` (REST for reads, SOAP for writes) — and is the single source of truth mapping each type to concrete endpoints/headers. The SOAP-backed types build a SOAP 1.1 envelope, POST it to `/api/ws`, and parse the XML response back into the same JSON shape the REST endpoints return (including SOAP fault extraction), so calling code is transport-agnostic.
+
+**Currently unused by the UI:** no `.jsx` component references `apiType`/`API_TYPE_OPTIONS`/`apiConfig` — every call site (`AuthorForm.jsx`, `BookForm.jsx`, `AuthorList.jsx`, `BookList.jsx`) uses the default (REST). `API_TYPE_OPTIONS` is exported for a not-yet-built radio-button selector. Treat this as built-but-unwired plumbing, not a documented user-facing feature.
 
 ### Authentication Flow
 1. `LoginPage.jsx` renders a username/password form inside the React/Tailwind SPA.
@@ -334,7 +343,10 @@ frontend/
 ## Build & Development Workflow
 
 ### Maven Commands
+All commands below run from `backend/` (that's where `mvnw`/`pom.xml` live, not the repo root).
 ```bash
+cd backend
+
 # Full build with tests
 ./mvnw clean package
 
@@ -368,35 +380,7 @@ docker-compose down       # Stops container
 
 ## Security & Authorization
 
-- **Framework**: Spring Security with three `SecurityFilterChain` beans outside the test profile (see `docs/Security.md` for OWASP mapping)
-- **`AuthorizationServerConfig.java`** (`security/oauth/`, `@Profile("!test")`, `@Order(1)`) — OmniAPI's self-hosted OAuth2 Authorization Server (`spring-security-oauth2-authorization-server`). Registers one public PKCE client (`omniapi-spa`), an in-memory-generated RSA `JWKSource`/`JwtDecoder`, and `AuthorizationServerSettings`. Matches only `/oauth2/*` and OIDC discovery endpoints.
-- **`OmniApiUserDetailsService.java`** (`security/`) — implements `UserDetailsService`, queries the `app_user` table via `UserRepository`. Replaces the removed `InMemoryUserDetailsManager`.
-- **`AuthController.java`** (`api/auth/`) — `POST /api/auth/login` JSON endpoint used by the React login form. Validates credentials via `AuthenticationManager`, establishes a Spring Security session, returns 200/401. Not under `/api/rest/**` so it requires no JWT.
-- **`SecurityConfig.java`** (`@Profile("!test")`):
-  - `@Order(2)` `resourceServerFilterChain` — matches `/api/rest/**`, `/api/ws`, and `/api/ws/**`, `SessionCreationPolicy.STATELESS` (no session created or read), bearer JWT required (`oauth2ResourceServer().jwt()`). JSESSIONID cannot authenticate here.
-    - The matcher is built from explicit `AntPathRequestMatcher`s wrapped in an `OrRequestMatcher`, not the `securityMatcher(String...)` overload's default MVC-aware matcher. `/api/ws` is served by a separate `MessageDispatcherServlet` (Spring-WS), not the MVC `DispatcherServlet`, so the MVC-aware matcher never recognizes it — SOAP requests would otherwise silently fall through to chain 3 with the Bearer token accepted but never validated. `/api/ws` (no trailing segment) is listed alongside `/api/ws/**` because that's the exact base path Spring-WS listens on.
-  - `@Order(3)` `defaultFilterChain` — catch-all `/**`, `formLogin()` serves `/login` for the OAuth2 resource-owner step, `anyRequest().permitAll()` for actuator, h2-console, `/api/auth/login`, etc. (SOAP is **not** in this chain — `/api/ws`/`/api/ws/**` are claimed by chain 2 above and require a bearer JWT.)
-- **Test Profile**: `TestSecurityConfig` with `@Profile("test")` permits all requests for testing
-- **CSRF**: Disabled on all three chains (REST API + SPA clients don't use CSRF cookies)
-
-### Key Filters (In Order)
-
-See the filter-chain diagrams in [`docs/Security.md`](Security.md) for the full ordered filter list per chain (Authorization Server, Resource Server, catch-all).
-
-### HTTPS / TLS (opt-in)
-
-Off by default — local dev, tests, and CI all keep running on plain HTTP unless explicitly enabled.
-
-- **Enable**: set `SSL_ENABLED=true` and `SSL_KEYSTORE_PASSWORD=<password>` (both in `.env`, gitignored) before running the app.
-- **Keystore**: self-signed PKCS12 cert at `backend/keystore/omniapi.p12` (gitignored — not committed). Regenerate it with:
-  ```bash
-  keytool -genkeypair -alias omniapi -keyalg RSA -keysize 2048 -storetype PKCS12 \
-    -keystore backend/keystore/omniapi.p12 -validity 3650 \
-    -dname "CN=localhost, OU=OmniAPI, O=OmniAPI, L=Dev, ST=Dev, C=US" \
-    -storepass "$SSL_KEYSTORE_PASSWORD" -keypass "$SSL_KEYSTORE_PASSWORD"
-  ```
-- **Behavior when enabled**: `server.port` (9090) serves HTTPS; `HttpToHttpsRedirectConfig` (`security/`) adds a second Tomcat connector on `server.http.port` (8080, override via `HTTP_PORT`) with a `SecurityConstraint` requiring confidential transport, so Tomcat redirects HTTP → HTTPS at the container level — the modern replacement for Spring Security's deprecated `requiresChannel()`. `SecurityConfig` explicitly sets HSTS (`includeSubDomains`, 1-year max-age).
-- **Browser/client note**: the cert is self-signed, so browsers/`curl` will warn — use `curl -k` or trust the cert locally.
+Full filter-chain contract (chain orders, matchers, CSRF, test profile) and the HTTPS/TLS opt-in contract (enable flags, keystore, HSTS) are owned by [`docs/Security.md`](Security.md#1a-application-security) — see "Active filter chains" and the "HTTPS / TLS (opt-in)" bullet there. In short: three `SecurityFilterChain` beans outside the test profile (`AuthorizationServerConfig` @Order(1) for `/oauth2/*`, `SecurityConfig`'s `resourceServerFilterChain` @Order(2) for `/api/rest/**` + `/api/ws`/`/api/ws/**` as a stateless JWT resource server, and `defaultFilterChain` @Order(3) as the permit-all catch-all serving `/login`), plus `OmniApiUserDetailsService` (DB-backed `UserDetailsService`) and `AuthController` (`POST /api/auth/login`, session-based, not under `/api/rest/**`).
 
 ---
 
@@ -410,7 +394,7 @@ Off by default — local dev, tests, and CI all keep running on plain HTTP unles
 5. Ensure 80% coverage; run `./mvnw verify`
 
 ### Add a New SOAP Operation
-1. Define XSD element/complexType in `src/main/resources/xsd/` (e.g., add to `bookshelf.xsd`)
+1. Define XSD element/complexType in `backend/src/main/resources/xsd/` (e.g., add to `bookshelf.xsd`)
 2. Run `./mvnw clean compile` to auto-generate Java classes in `target/generated-sources/xjc/bookshelf/generated/`
 3. Create `@PayloadRoot(@RequestPayload)` + `@ResponsePayload` method in SOAP controller
 4. Use correct namespace: `http://spring.io/guides/gs-producing-web-service`
@@ -440,7 +424,7 @@ frontend/                                   # React SPA (Vite + Tailwind)
 │   ├── pages/AdminPage.jsx                 # Authors | Books admin tabs
 │   └── components/authors/ books/         # List + Form components per entity
 
-src/main/java/com/messalas/omniapi/
+backend/src/main/java/com/messalas/omniapi/
 ├── SpringBootDemoAApplication.java         # Entry point
 ├── api/
 │   ├── auth/                               # Auth endpoints (login, not under /api/rest/**)
@@ -472,12 +456,12 @@ src/main/java/com/messalas/omniapi/
 └── db/                                     # Database loaders (CommandLineRunner)
     └── UserDataLoader.java                 # Seeds default admin user if app_user is empty (all profiles)
 
-src/main/resources/
+backend/src/main/resources/
 ├── application*.properties                 # Profile-specific config
 ├── db_scripts/                             # SQL initialization (h2data.sql, sqlitedata.sql)
 └── xsd/                                    # SOAP schema files (auto-gen Java code)
 
-src/test/java/com/messalas/omniapi/
+backend/src/test/java/com/messalas/omniapi/
 ├── DatabaseConnectionTest.java             # Profile connectivity checks
 ├── unit/                                   # Unit tests (*Test.java, @WebMvcTest/@MockBean)
 │   ├── IdempotencyServiceTest.java         # Unit tests for IdempotencyService

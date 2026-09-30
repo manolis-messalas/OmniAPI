@@ -3,6 +3,7 @@ package com.messalas.omniapi.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.messalas.omniapi.model.dto.AuthorDTO;
 import com.messalas.omniapi.model.dto.BookDTO;
+import com.messalas.omniapi.model.dto.UserDetails;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +51,14 @@ public class IdempotencyRestIT {
                 .authorName(name)
                 .dateOfBirth("1 Jan 1990")
                 .countryOfOrigin("TestLand")
+                .build();
+    }
+
+    private UserDetails buildUser(String username) {
+        return UserDetails.builder()
+                .username(username)
+                .password("Password123!")
+                .role("USER")
                 .build();
     }
 
@@ -160,5 +169,50 @@ public class IdempotencyRestIT {
                 .andExpect(status().isOk());
 
         logger.info("businessLogicFails_keyIsReleased_retryWithSameKeySucceeds passed");
+    }
+
+    @Test
+    public void newKey_createUser_succeeds() throws Exception {
+        String key = UUID.randomUUID().toString();
+
+        mockMvc.perform(post("/api/rest")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildUser("idem-user-" + key.substring(0, 8)))))
+                .andExpect(status().isCreated());
+
+        logger.info("newKey_createUser_succeeds passed");
+    }
+
+    @Test
+    public void sameKey_createUser_secondRequest_returnsConflict() throws Exception {
+        String key = UUID.randomUUID().toString();
+        String body = objectMapper.writeValueAsString(buildUser("idem-user-" + key.substring(0, 8)));
+
+        mockMvc.perform(post("/api/rest")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/rest")
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("Duplicate request")));
+
+        logger.info("sameKey_createUser_secondRequest_returnsConflict passed");
+    }
+
+    @Test
+    public void missingKey_createUser_returnsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/rest")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildUser("idem-user-no-key"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Idempotency-Key")));
+
+        logger.info("missingKey_createUser_returnsBadRequest passed");
     }
 }

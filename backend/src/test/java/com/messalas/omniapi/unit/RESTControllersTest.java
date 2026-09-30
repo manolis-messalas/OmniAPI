@@ -382,7 +382,7 @@ public class RESTControllersTest {
 
         when(userService.saveUser(userDetails)).thenReturn(1L);
 
-        ResponseEntity<Long> response = userRESTController.createUser(userDetails);
+        ResponseEntity<Long> response = userRESTController.createUser("test-idem-key", userDetails);
 
         verify(userService).saveUser(userDetails);
         assertEquals(HttpStatus.CREATED, response.getStatusCode());

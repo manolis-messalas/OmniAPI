@@ -76,6 +76,29 @@ public class UserSOAPController {
         return response;
     }
 
+    @PayloadRoot(namespace = NAMESPACE_URI, localPart = "GetUserRequest")
+    @ResponsePayload
+    public GetUserResponse getUser(@RequestPayload GetUserRequest request) {
+        log.info("SOAP: Get user with username: {}", request.getUsername());
+
+        GetUserResponse response = new GetUserResponse();
+
+        try {
+            UserDetails userDetails = userService.loadUserByUsername(request.getUsername());
+            response.setUser(mapUserDetailsToRequestDTO(userDetails));
+
+        } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+            log.warn("User not found: {}", e.getMessage());
+            response.setUser(null);
+
+        } catch (Exception e) {
+            log.error("Error fetching user", e);
+            response.setUser(null);
+        }
+
+        return response;
+    }
+
     @PayloadRoot(namespace = NAMESPACE_URI, localPart = "GetUsersRequest")
     @ResponsePayload
     public GetUsersResponse getUsers(@RequestPayload GetUsersRequest request) {
