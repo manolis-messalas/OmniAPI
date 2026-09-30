@@ -4,12 +4,21 @@ One service layer exposed through multiple API paradigms (REST + SOAP today;
 GraphQL/gRPC/WebSockets planned). Spring Boot 3.5.8 / Java 23 backend,
 React 18 + Vite frontend in `frontend/`. Package: `com.messalas.omniapi`.
 
+## How work happens here (spec-driven)
+- Every change larger than a bug fix starts as a spec in `docs/specs/`
+  (see docs/specs/README.md). No spec, no implementation.
+- Never implement a spec whose Status is not `Approved`.
+- Never set a spec to `Approved` or `Done` yourself; only the human does.
+- If the code makes the approved design wrong or impossible, stop and propose
+  a spec change. Do not silently deviate.
+- Commands: `/spec` drafts a spec, `/implement-spec` implements one,
+  `/audit-docs` checks docs and specs against the code.
+
 ## Commands
-All `mvnw` commands run from `backend/` (that's where the wrapper and `pom.xml` live, not the repo root).
-- Backend unit tests: `cd backend && ./mvnw test`
-- Full verification (unit + IT + JaCoCo ≥80%): `cd backend && ./mvnw verify`
-- Regenerate SOAP classes after XSD changes: `cd backend && ./mvnw clean compile`
-- Run: `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=h2"`
+- Backend unit tests: `./mvnw test`
+- Full verification (unit + IT + JaCoCo ≥80%): `./mvnw verify`
+- Regenerate SOAP classes after XSD changes: `./mvnw clean compile`
+- Run: `./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=h2"`
 - Frontend: `cd frontend && npm run build`
 
 ## Invariants (never break)
@@ -21,17 +30,20 @@ All `mvnw` commands run from `backend/` (that's where the wrapper and `pom.xml` 
 - Never edit `target/generated-sources/`. Never commit `.env` or keystores.
 
 ## Definition of done
-1. Unit tests + integration tests (REST and SOAP) for the change
-2. `./mvnw verify` passes; frontend builds if touched
-3. Docs updated per the rules below
+1. Every requirement in the spec has a test whose @DisplayName starts with its ID
+2. Unit tests + integration tests (REST and SOAP) for the change
+3. `./mvnw verify` passes; frontend builds if touched
+4. Docs updated per the spec's checklist and the rules below
 
 ## Doc rules
+- `docs/specs/` = what a change must do (the contract, kept as a decision record).
 - `docs/Architecture.md` = implemented and verified only.
-- `docs/implementation-roadmap.md` = planned only.
-- When a roadmap item ships, move it to Architecture.md only after checking the source.
+- `docs/implementation-roadmap.md` = planned only; items link to their spec.
+- When a spec ships, describe the result in Architecture.md only after checking the source.
 - Each fact has one owner doc. Other docs link to it; they never restate it.
 
 ## Read before working on…
+- Any change → its spec in docs/specs/
 - Security, auth, filter chains → docs/Security.md
 - A specific feature → the matching section in docs/Architecture.md (e.g. "Idempotency Keys", "Optimistic Locking", "Book Borrowing")
 - Next planned work → docs/implementation-roadmap.md
