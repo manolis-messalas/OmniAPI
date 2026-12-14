@@ -278,7 +278,6 @@ Planned:
 * GraphQL
 * WebSockets
 * gRPC
-* Redis caching
 * Elasticsearch
 * Kubernetes deployment
 * Cloud infrastructure

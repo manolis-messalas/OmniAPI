@@ -15,7 +15,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 **0c. WebSockets** 🔲
 - *Signal:* Full-duplex, stateful connections vs request/response — and knowing the operational cost (sticky sessions, scaling across pods).
 - *Layer:* Backend / Architecture
-- *Proof point:* `spring-boot-starter-websocket` + STOMP, broadcasting a "book added" event to subscribed clients. Discuss scaling WS across multiple replicas via a Redis pub-sub backplane (ties to Tier 1a).
+- *Proof point:* `spring-boot-starter-websocket` + STOMP, broadcasting a "book added" event to subscribed clients. Discuss the operational cost of scaling WS across multiple replicas (sticky sessions, broker relay).
 
 **0d. GraphQL** 🔲
 - *Signal:* Understanding over-/under-fetching tradeoffs vs REST, and the N+1 problem unique to graph resolvers.
@@ -29,12 +29,13 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 **The unifying argument:** all five protocols sit in front of the *same* service layer — zero duplicated business logic. That reuse story is worth more than any single protocol.
 
-## Tier 1 — Performance & Search
+## Frontend
 
-**1a. Caching** 🔲
-- *Signal:* Cache-aside pattern, invalidation correctness (the hard part, not the lookup), TTL-based eviction.
-- *Layer:* Backend / Infra
-- *Proof point:* `@Cacheable` on author/book lookups backed by Redis; `@CacheEvict` on writes. Add `ETag`/`Cache-Control` headers on REST responses for HTTP-level caching. Discuss TTL tuning and the stale-read tradeoff.
+**F1. Admin UI API-type selector** 🔲 — spec: [`0002`](specs/0002-admin-api-type-selector.md), Jira: KAN-37
+- *Layer:* Frontend
+- *Proof point:* `AdminPage.jsx` gets a selector (React enum: `REST`, `SOAP`, `WebSockets`, `GraphQL`, `gRPC`). The chosen type drives all Authors/Books CRUD calls. REST and SOAP work today; WebSockets, GraphQL and gRPC buttons are `TODO` placeholders until Tier 0c–0e land.
+
+## Tier 1 — Search
 
 **1b. Search via Elasticsearch** 🔲
 - *Signal:* Recognizing SQL `LIKE` doesn't scale for relevance ranking, fuzzy match, or faceted search.
@@ -88,8 +89,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 - **Stateless auth via Spring Security** ✅ — `SecurityFilterChain`, URL-based authorization (no method-level `@PreAuthorize` yet — see [`docs/Security.md` §2a](Security.md#2a-application-security)), Actuator exposure limited to `health`/`info` (not authentication-gated).
 - **Exception handling response format (`ProblemDetail`)** 🔲 — `RESTExceptionHandler` is already a `@RestControllerAdvice` with a SOAP fault-mapping equivalent (see Architecture.md); remaining gap is migrating the REST error body to `ProblemDetail` (RFC 7807) for a standardized contract.
 
-**Idempotency keys** ✅ — see [`docs/Architecture.md` § "Idempotency Keys"](Architecture.md#idempotency-keys). *Possible extension:* response-replay caching in Redis.
-
+**Idempotency keys** ✅ — see [`docs/Architecture.md` § "Idempotency Keys"](Architecture.md#idempotency-keys).
 **Optimistic locking** ✅ — see [`docs/Architecture.md` § "Optimistic Locking"](Architecture.md#optimistic-locking).
 
 **Soft delete** 🔲
@@ -100,6 +100,6 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 ## Build Order
 
 1. **Tier 0** protocols — this is what makes OmniAPI distinct; do it before anything else.
-2. **Tier 1** caching + search — performance and query improvements on top of the completed protocol layer.
+2. **Tier 1** search — query improvements on top of the completed protocol layer.
 3. **Tier 2** K8s/cloud — promote the now-feature-complete app to a real deployment target.
 4. **Tier 3 & 4** — quality gates and principle talking points apply throughout; revisit them as each tier lands rather than batching at the end.
