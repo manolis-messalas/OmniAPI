@@ -20,7 +20,7 @@
 ### Request Flow: Controller → Service → Repository
 1. **API Layer** (`api/rest/`, `api/soap/`)
    - REST: `AuthorRESTController`, `BooksRESTController`, `UserRESTController` at `/api/rest` (e.g., GET `/api/rest/authors`)
-   - SOAP: `AuthorSOAPController`, `BookSOAPController`, `UserSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service`
+   - SOAP: `AuthorSOAPController`, `BookSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service` — `UserService` has no SOAP endpoint yet (tracked as a gap in `implementation-roadmap.md`)
 
 2. **Service Layer** (`service/`)
    - `AuthorService.java`, `BookService.java`, `UserService.java` - Business logic + transactional boundaries
@@ -201,25 +201,6 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 - Tests: `unit/BorrowServiceTest.java` (mocked repository/IdempotencyService), `integration/BorrowRestIT.java`, `integration/BorrowSOAPIT.java`
 
 **Note on SOAP auth:** making the SOAP identity check work required two fixes to `SecurityConfig`'s resource-server chain — see the Security & Authorization section below.
-
-### User Management over SOAP
-
-`UserSOAPController` exposes `UserService`'s existing operations (`saveUser`, `getAllUsers`, `deleteUser`) over SOAP at `/api/ws`, mirroring the `AuthorSOAPController`/`BookSOAPController` pattern — no new logic was added to `UserService` itself.
-
-**Contract:**
-- `CreateUserRequest { idempotencyKey?, user: User }` / `CreateUserResponse { userId, message }` — same `idempotencyKey` guard + `IdempotencyService` register/delete pattern as `createAuthor`/`createBook`, and matched on the REST side by `UserRESTController.createUser` (also requires the `Idempotency-Key` header). Missing/blank key → `UserValidationException` (`FaultCode.CLIENT`) on SOAP / 400 on REST; duplicate key → `DuplicateRequestException` (`FaultCode.CLIENT`) on SOAP, the same shared exception class on REST → 409 either way, key released for retry. Any other failure from `UserService.saveUser` propagates unwrapped: on SOAP it's caught and rethrown as `UserServiceException` (`FaultCode.SERVER`); on REST it passes straight to `RESTExceptionHandler`, landing on 500 unless it happens to match a more specific handler (e.g. `IllegalArgumentException` → 400) — the two are not the same exception class, just parallel outcomes.
-- `GetUserRequest { username }` / `GetUserResponse { user? }` — single-user lookup via `UserService.loadUserByUsername()`, mirroring REST's `GET /api/rest/{username}`. Unknown username → `UsernameNotFoundException`: on SOAP it's caught and returned as an empty response (`user` unset), same pattern as `AuthorSOAPController.getAuthor`; on REST it's mapped by `RESTExceptionHandler` to **404**, consistent with `getAuthorById`/`findBookByName`.
-- `GetUsersRequest {}` / `GetUsersResponse { users: User* }` — lists all users. Failures are swallowed and logged, returning an empty list, same as `getAuthors`.
-- `DeleteUserRequest { userId }` / `DeleteUserResponse { status }` — swallows all exceptions and reports `status=false` on failure, same as `deleteAuthor`.
-- **Passwords are never populated on a response `User` element.** `UserSOAPController.mapUserDetailsToRequestDTO` only sets `id`/`username`/`role`; the `User` complex type's `password` field exists solely so `CreateUserRequest` can carry a plaintext password in, which `UserService.saveUser` BCrypt-encodes before persisting.
-- There is no `UpdateUserRequest`/optimistic locking: `UserEntity` carries no `@Version` column today, so User SOAP scope is Create/Get/List/Delete only (unlike the full CRUD parity Author/Book have).
-
-**Key files:**
-- `api/rest/UserRESTController.java` — REST side; `getUser(username)` not-found path relies on `RESTExceptionHandler`'s `UsernameNotFoundException` → 404 mapping
-- `api/soap/UserSOAPController.java` — the `@Endpoint`
-- `exceptions/UserValidationException.java`, `UserServiceException.java` — `@SoapFault(CLIENT)` / `@SoapFault(SERVER)`
-- `backend/src/main/resources/xsd/user.xsd` — `User` complex type + Create/GetUser/GetUsers/Delete request/response elements, same `targetNamespace` as `author.xsd`/`book.xsd`
-- Tests: `unit/UserSOAPControllerTest.java` (mocked `UserService`/`IdempotencyService`; create, get user found/not-found, list, delete), `integration/UserSOAPIT.java` (create, get user found/not-found, list, delete, duplicate key, missing JWT → 401), `integration/UserRestIT.java` (get user found/not-found over REST)
 
 ---
 
@@ -431,9 +412,8 @@ backend/src/main/java/com/messalas/omniapi/
 │   │   ├── AuthController.java             # POST /api/auth/login → 200/401 JSON
 │   │   └── LoginRequest.java               # Record {username, password}
 │   ├── rest/                               # REST endpoints (@RestController)
-│   │   └── UserRESTController.java         # User CRUD
+│   │   └── UserRESTController.java         # User CRUD; REST-only today (no SOAP — see implementation-roadmap.md)
 │   └── soap/                               # SOAP endpoints (@Endpoint)
-│       └── UserSOAPController.java         # User Create/List/Delete over SOAP, delegates to UserService
 ├── service/                                # Business logic (@Service)
 │   ├── UserService.java                    # User CRUD + loadUserByUsername() (Spring Security UserDetailsService)
 │   ├── IdempotencyService.java             # registerKey() / deleteKey() (REQUIRES_NEW) + cleanupStaleKeys() (@Scheduled)
