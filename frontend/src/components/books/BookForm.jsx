@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { addBook, updateBook } from '../../api/booksApi'
 
-export default function BookForm({ initial, authors, onSaved, onCancel }) {
+export default function BookForm({ initial, authors, apiType, onSaved, onCancel }) {
   const [form, setForm] = useState({
     bookName: initial?.bookName ?? '',
     publicationYear: initial?.publicationYear ?? '',
@@ -28,9 +28,9 @@ export default function BookForm({ initial, authors, onSaved, onCancel }) {
     }
     try {
       if (initial) {
-        await updateBook(initial.id, payload)
+        await updateBook(initial.id, payload, apiType)
       } else {
-        await addBook(payload, idempotencyKey)
+        await addBook(payload, idempotencyKey, apiType)
       }
       onSaved()
     } catch (err) {

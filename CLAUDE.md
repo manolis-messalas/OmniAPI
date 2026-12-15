@@ -34,6 +34,18 @@ React 18 + Vite frontend in `frontend/`. Package: `com.messalas.omniapi`.
 2. Unit tests + integration tests (REST and SOAP) for the change
 3. `./mvnw verify` passes; frontend builds if touched
 4. Docs updated per the spec's checklist and the rules below
+5. Jira board (project KAN, "OmniAPI") updated via the Atlassian MCP: see "Jira board" below
+
+## Jira board
+- Project key `KAN`; epics group the v1.0 work, tasks link to their spec.
+- Keep the board in sync with the repo: when a spec is drafted, approved, implemented
+  or dropped, or the roadmap changes, update the matching Jira issue(s) in the same change
+  (status, description, spec link; create a task for new roadmap items).
+- Status follows the spec lifecycle; only the human moves a spec to `Approved`/`Done`,
+  so only transition the Jira issue to Done once the human has marked the spec `Done`.
+- Roadmap and Jira must agree: when removing or adding a roadmap item, do the same in Jira.
+- Description edits go through `editJiraIssue` with `fields: [{"name":"Description","value":"..."}]`.
+  The MCP cannot delete issues; tell the user to delete them in the Jira UI.
 
 ## Doc rules
 - `docs/specs/` = what a change must do (the contract, kept as a decision record).

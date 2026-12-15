@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createAuthor, updateAuthor } from '../../api/authorsApi'
 
-export default function AuthorForm({ initial, onSaved, onCancel }) {
+export default function AuthorForm({ initial, apiType, onSaved, onCancel }) {
   const [form, setForm] = useState({
     authorName: initial?.authorName ?? '',
     dateOfBirth: initial?.dateOfBirth ?? '',
@@ -20,9 +20,9 @@ export default function AuthorForm({ initial, onSaved, onCancel }) {
     setSaving(true)
     try {
       if (initial) {
-        await updateAuthor(initial.authorId, form)
+        await updateAuthor(initial.authorId, form, apiType)
       } else {
-        await createAuthor(form, idempotencyKey)
+        await createAuthor(form, idempotencyKey, apiType)
       }
       onSaved()
     } catch (err) {

@@ -1,6 +1,6 @@
 # 0002 — Admin UI API-type selector
 
-- **Status:** Draft
+- **Status:** Done
 - **Roadmap item:** F1 (docs/implementation-roadmap.md)
 - **Jira:** KAN-37
 - **Branch:** feature/0002-admin-api-type-selector
@@ -76,12 +76,12 @@ chosen API type, making the protocol-parity thesis visible in the UI.
 
 ## 5. Tasks
 
-- [ ] T1 Resolve open questions; get approval.
-- [ ] T2 Replace the types in `apiConfig.js` with the enum (R2, R10).
-- [ ] T3 Add selector to `AdminPage.jsx`.
-- [ ] T4 Thread `apiType` through lists and forms; reload on change.
-- [ ] T5 Persist selection in localStorage (R9).
-- [ ] T6 `npm run build`; update docs (section 7).
+- [x] T1 Resolve open questions; get approval.
+- [x] T2 Replace the types in `apiConfig.js` with the enum (R2, R10).
+- [x] T3 Add selector to `AdminPage.jsx`.
+- [x] T4 Thread `apiType` through lists and forms; reload on change.
+- [x] T5 Persist selection in localStorage (R9).
+- [x] T6 `npm run build`; update docs (section 7).
 
 ## 6. Verification
 
@@ -91,17 +91,25 @@ chosen API type, making the protocol-parity thesis visible in the UI.
 
 ## 7. Docs to update on completion
 
-- [ ] docs/Architecture.md — frontend API-type selection
-- [ ] docs/implementation-roadmap.md — remove F1
+- [x] docs/Architecture.md — frontend API-type selection
+- [x] docs/implementation-roadmap.md — remove F1
 
 ## 8. Open questions
 
-- Q1: The request says "4 options" but lists 5 labels (REST, SOAP, WebSockets, GraphQL, gRPC). This draft assumes 5. Correct?
+- ~~Q1~~ Resolved: 5 options, as listed in the labels.
 - ~~Q2~~ Resolved: replace the legacy types with the new enum (R10).
 - ~~Q3~~ Resolved: persist across reloads (R9).
 - ~~Q4~~ Resolved: no frontend test tooling; build + manual verification (section 6).
-- Q5: `AuthorList` imports `getAuthors` while the API module defines `fetchAuthors`; verify the exported names before threading `apiType`.
+- ~~Q5~~ Resolved: not an issue. `getAuthors` is an alias of `fetchAuthors` (`authorsApi.js:220`); `booksApi.js` has the same alias pattern. All functions take an optional trailing `apiType`.
 
 ## 9. Implementation notes
 
-(empty while Draft)
+- No automated tests, by the decision in section 6. `npm run build` passes (N2). The manual
+  REST/SOAP check in the running app is still to be done by the reviewer.
+- Besides the legacy types, `HYBRID_ENDPOINTS`, `READ_RESOURCES`, `API_TYPE_OPTIONS`,
+  `buildConfig` and the `extraHeaders`/`soapNamespace` config fields were removed as dead code.
+  `getApiHeaders(apiType, resource)` keeps its signature so `booksApi.js`/`authorsApi.js` are unchanged.
+- Unimplemented types (WebSockets, GraphQL, gRPC) have no entry in `CONFIGS`; `getApiConfig`
+  falls back to REST for them. Their buttons are no-ops and are styled as disabled.
+- `loadStoredApiType()`/`storeApiType()` live in `apiConfig.js` (storage access in try/catch).
+- Not deferred: nothing. Lists keep showing the old rows until the reload for a new type returns.

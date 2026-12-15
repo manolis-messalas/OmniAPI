@@ -31,12 +31,6 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 **The unifying argument:** all five protocols sit in front of the *same* service layer — zero duplicated business logic. That reuse story is worth more than any single protocol.
 
-## Frontend
-
-**F1. Admin UI API-type selector** 🔲 — spec: [`0002`](specs/0002-admin-api-type-selector.md), Jira: KAN-37
-- *Layer:* Frontend
-- *Proof point:* `AdminPage.jsx` gets a selector (React enum: `REST`, `SOAP`, `WebSockets`, `GraphQL`, `gRPC`). The chosen type drives all Authors/Books CRUD calls. REST and SOAP work today; WebSockets, GraphQL and gRPC buttons are `TODO` placeholders until Tier 0c–0e land.
-
 ## Tier 1 — Search
 
 **1b. Search via Elasticsearch** 🔲
