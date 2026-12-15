@@ -1,18 +1,14 @@
 /**
  * Runtime API configuration for OmniAPI.
  *
- * The admin UI can talk to the backend through several "API types" that differ
- * in protocol (REST vs SOAP) and in the extra headers they send. Every call in
+ * The admin UI can talk to the backend through several API types. Every call in
  * booksApi.js / authorsApi.js accepts an `apiType` string; this module is the
  * single source of truth that maps that string to concrete endpoints, headers
  * and protocol behaviour.
  *
- * Five API types are supported:
- *   - 'rest-default'    REST (Default) ...... JSON over /api/rest
- *   - 'soap'            SOAP ................. XML over /api/ws
- *   - 'rest-caching'    REST + Caching ....... REST plus client cache-hint headers
- *   - 'soap-validation' SOAP + Validation .... SOAP plus a strict-validation header
- *   - 'hybrid'          Hybrid .............. REST for reads, SOAP for writes
+ * `ApiType` is the only list of API types. REST and SOAP are implemented;
+ * WebSockets, GraphQL and gRPC are listed so the UI can show them, but have no
+ * endpoint config yet (roadmap Tier 0c-0e) and resolve to REST if used.
  *
  * SOAP note: the backend (Spring-WS) is a SOAP 1.1 service, so SOAP requests use
  * the SOAP 1.1 envelope namespace and a `text/xml` content type. The backend
@@ -32,17 +28,48 @@ export const SOAP_NAMESPACE = 'http://spring.io/guides/gs-producing-web-service'
 /** SOAP 1.1 envelope namespace expected by Spring-WS. */
 export const SOAP_ENVELOPE_NAMESPACE = 'http://schemas.xmlsoap.org/soap/envelope/'
 
-/** Internal identifiers for the supported API types. */
-export const API_TYPES = {
-  REST_DEFAULT: 'rest-default',
-  SOAP: 'soap',
-  REST_CACHING: 'rest-caching',
-  SOAP_VALIDATION: 'soap-validation',
-  HYBRID: 'hybrid',
-}
+/** The supported API types: the only list of API types in the frontend. */
+export const ApiType = Object.freeze({
+  REST: Object.freeze({ value: 'rest-default', label: 'REST', implemented: true }),
+  SOAP: Object.freeze({ value: 'soap', label: 'SOAP', implemented: true }),
+  WEBSOCKETS: Object.freeze({ value: 'websockets', label: 'WebSockets', implemented: false }),
+  GRAPHQL: Object.freeze({ value: 'graphql', label: 'GraphQL', implemented: false }),
+  GRPC: Object.freeze({ value: 'grpc', label: 'gRPC', implemented: false }),
+})
 
 /** Fallback used whenever an apiType is missing or not recognised. */
-export const DEFAULT_API_TYPE = API_TYPES.REST_DEFAULT
+export const DEFAULT_API_TYPE = ApiType.REST.value
+
+/** localStorage key for the selected API type. */
+const STORAGE_KEY = 'omniapi.apiType'
+
+/** @returns {boolean} true when `value` is an implemented API type. */
+function isImplemented(value) {
+  return Object.values(ApiType).some(t => t.value === value && t.implemented)
+}
+
+/**
+ * Read the stored API type; unknown, unimplemented or missing values (or
+ * unavailable storage) fall back to REST.
+ * @returns {string}
+ */
+export function loadStoredApiType() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    return isImplemented(stored) ? stored : DEFAULT_API_TYPE
+  } catch {
+    return DEFAULT_API_TYPE
+  }
+}
+
+/** Persist the selected API type; storage failures are ignored. */
+export function storeApiType(value) {
+  try {
+    localStorage.setItem(STORAGE_KEY, value)
+  } catch {
+    // storage unavailable (private mode, blocked site data): selection just won't persist
+  }
+}
 
 /**
  * Logical resource keys used by the API modules. Each maps to a concrete URL
@@ -62,114 +89,23 @@ const REST_ENDPOINTS = {
   deleteAuthor: `${REST_BASE}/authors`, // append /{id}
 }
 
-/** Read-only resources. Used to split protocols for the Hybrid type. */
-const READ_RESOURCES = new Set(['books', 'bookById', 'authors', 'authorById'])
-
 /** SOAP routes every resource through the single SOAP endpoint. */
 const SOAP_ENDPOINTS = Object.fromEntries(
   Object.keys(REST_ENDPOINTS).map(key => [key, SOAP_BASE])
 )
 
-/** Hybrid: REST for reads, SOAP for writes. */
-const HYBRID_ENDPOINTS = Object.fromEntries(
-  Object.keys(REST_ENDPOINTS).map(key => [
-    key,
-    READ_RESOURCES.has(key) ? REST_ENDPOINTS[key] : SOAP_BASE,
-  ])
-)
-
 const REST_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' }
 const SOAP_HEADERS = { 'Content-Type': 'text/xml; charset=utf-8', Accept: 'text/xml', SOAPAction: '' }
 
-/**
- * Build a config entry.
- *
- * @param {object} spec
- * @param {string} spec.value           internal identifier
- * @param {string} spec.name            display name
- * @param {string} spec.description     short description for the radio option
- * @param {'rest'|'soap'} spec.primaryProtocol  protocol used when no resource context is given
- * @param {object} spec.endpoints       resource -> URL map
- * @param {object} spec.extraHeaders    headers unique to this API type
- * @param {string|null} spec.soapNamespace  SOAP namespace (null for pure REST types)
- */
-function buildConfig({ value, name, description, primaryProtocol, endpoints, extraHeaders, soapNamespace }) {
-  const base = primaryProtocol === 'soap' ? SOAP_HEADERS : REST_HEADERS
-  return {
-    value,
-    name,
-    description,
-    primaryProtocol,
-    endpoints,
-    extraHeaders,
-    // Representative merged headers for this type (inspection / debugging).
-    headers: { ...base, ...extraHeaders },
-    soapNamespace,
-  }
-}
-
+/** Endpoint configs; only implemented API types appear here. */
 const CONFIGS = {
-  [API_TYPES.REST_DEFAULT]: buildConfig({
-    value: API_TYPES.REST_DEFAULT,
-    name: 'REST (Default)',
-    description: 'Standard JSON REST API over /api/rest',
-    primaryProtocol: 'rest',
-    endpoints: REST_ENDPOINTS,
-    extraHeaders: {},
-    soapNamespace: null,
-  }),
-  [API_TYPES.SOAP]: buildConfig({
-    value: API_TYPES.SOAP,
-    name: 'SOAP',
-    description: 'XML SOAP web service over /api/ws',
-    primaryProtocol: 'soap',
-    endpoints: SOAP_ENDPOINTS,
-    extraHeaders: {},
-    soapNamespace: SOAP_NAMESPACE,
-  }),
-  [API_TYPES.REST_CACHING]: buildConfig({
-    value: API_TYPES.REST_CACHING,
-    name: 'REST + Caching',
-    description: 'REST with client cache-hint headers',
-    primaryProtocol: 'rest',
-    endpoints: REST_ENDPOINTS,
-    extraHeaders: { 'Cache-Control': 'max-age=60', 'X-Api-Variant': 'rest-caching' },
-    soapNamespace: null,
-  }),
-  [API_TYPES.SOAP_VALIDATION]: buildConfig({
-    value: API_TYPES.SOAP_VALIDATION,
-    name: 'SOAP + Validation',
-    description: 'SOAP with a strict-validation header',
-    primaryProtocol: 'soap',
-    endpoints: SOAP_ENDPOINTS,
-    extraHeaders: { 'X-Validation': 'strict' },
-    soapNamespace: SOAP_NAMESPACE,
-  }),
-  [API_TYPES.HYBRID]: buildConfig({
-    value: API_TYPES.HYBRID,
-    name: 'Hybrid',
-    description: 'REST for reads, SOAP for writes',
-    primaryProtocol: 'rest',
-    endpoints: HYBRID_ENDPOINTS,
-    extraHeaders: { 'X-Api-Variant': 'hybrid' },
-    soapNamespace: SOAP_NAMESPACE,
-  }),
+  [ApiType.REST.value]: { primaryProtocol: 'rest', endpoints: REST_ENDPOINTS },
+  [ApiType.SOAP.value]: { primaryProtocol: 'soap', endpoints: SOAP_ENDPOINTS },
 }
 
 /**
- * Options for rendering a radio-button group of API types.
- * @type {Array<{value:string,name:string,label:string,description:string}>}
- */
-export const API_TYPE_OPTIONS = Object.values(CONFIGS).map(c => ({
-  value: c.value,
-  name: c.name,
-  label: c.name,
-  description: c.description,
-}))
-
-/**
- * Resolve the config for an API type, falling back to the default for unknown
- * or missing values.
+ * Resolve the config for an API type, falling back to the default for unknown,
+ * unimplemented or missing values.
  * @param {string} [apiType]
  * @returns {object} the config object
  */
@@ -195,9 +131,8 @@ export function isSoapEndpoint(endpoint) {
 
 /**
  * Resolve the headers to send for an API type. When a `resource` is provided,
- * the protocol is decided per-resource (this matters for the Hybrid type, where
- * reads are REST and writes are SOAP); otherwise the type's primary protocol is
- * used.
+ * the protocol is decided from that resource's endpoint; otherwise the type's
+ * primary protocol is used.
  * @param {string} apiType
  * @param {string} [resource]
  * @returns {Record<string,string>}
@@ -207,8 +142,7 @@ export function getApiHeaders(apiType, resource) {
   const soap = resource
     ? isSoapEndpoint(config.endpoints[resource] ?? '')
     : config.primaryProtocol === 'soap'
-  const base = soap ? SOAP_HEADERS : REST_HEADERS
-  return { ...base, ...config.extraHeaders }
+  return { ...(soap ? SOAP_HEADERS : REST_HEADERS) }
 }
 
 // ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ function sortValue(book, key) {
   return key === 'author' ? book.authorDTO?.authorName ?? null : book[key] ?? null
 }
 
-export default function BookList() {
+export default function BookList({ apiType }) {
   const [books, setBooks] = useState([])
   const [authors, setAuthors] = useState([])
   const [editing, setEditing] = useState(null)
@@ -49,7 +49,7 @@ export default function BookList() {
   const load = async () => {
     try {
       setError('')
-      const [booksData, authorsData] = await Promise.all([getBooks(), getAuthors()])
+      const [booksData, authorsData] = await Promise.all([getBooks(apiType), getAuthors(apiType)])
       setBooks(booksData)
       setAuthors(authorsData)
     } catch {
@@ -57,12 +57,12 @@ export default function BookList() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [apiType])
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this book?')) return
     try {
-      await deleteBook(id)
+      await deleteBook(id, apiType)
       load()
     } catch (err) {
       setError(err.response?.data?.message || 'Delete failed')
@@ -102,6 +102,7 @@ export default function BookList() {
           <BookForm
             initial={editing}
             authors={authors}
+            apiType={apiType}
             onSaved={handleSaved}
             onCancel={() => { setEditing(null); setShowCreate(false) }}
           />

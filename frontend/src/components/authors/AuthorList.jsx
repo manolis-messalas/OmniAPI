@@ -8,7 +8,7 @@ const COLUMNS = [
   { key: 'countryOfOrigin', label: 'Country' },
 ]
 
-export default function AuthorList() {
+export default function AuthorList({ apiType }) {
   const [authors, setAuthors] = useState([])
   const [editing, setEditing] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
@@ -42,19 +42,19 @@ export default function AuthorList() {
   const load = async () => {
     try {
       setError('')
-      const data = await getAuthors()
+      const data = await getAuthors(apiType)
       setAuthors(data)
     } catch {
       setError('Failed to load authors')
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [apiType])
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this author?')) return
     try {
-      await deleteAuthor(id)
+      await deleteAuthor(id, apiType)
       load()
     } catch (err) {
       setError(err.response?.data?.message || 'Delete failed')
@@ -93,6 +93,7 @@ export default function AuthorList() {
         <div className="px-4 py-4 border-b bg-gray-50">
           <AuthorForm
             initial={editing}
+            apiType={apiType}
             onSaved={handleSaved}
             onCancel={() => { setEditing(null); setShowCreate(false) }}
           />

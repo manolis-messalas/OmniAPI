@@ -20,7 +20,7 @@
 ### Request Flow: Controller → Service → Repository
 1. **API Layer** (`api/rest/`, `api/soap/`)
    - REST: `AuthorRESTController`, `BooksRESTController`, `UserRESTController` at `/api/rest` (e.g., GET `/api/rest/authors`)
-   - SOAP: `AuthorSOAPController`, `BookSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service` — `UserService` has no SOAP endpoint yet (tracked as a gap in `implementation-roadmap.md`)
+   - SOAP: `AuthorSOAPController`, `BookSOAPController`, `UserSOAPController` at `/api/ws` with namespace `http://spring.io/guides/gs-producing-web-service`
 
 2. **Service Layer** (`service/`)
    - `AuthorService.java`, `BookService.java`, `UserService.java` - Business logic + transactional boundaries
@@ -28,10 +28,10 @@
    - Example: `BookService.saveBookAuthor(BookAuthorDTO)` returns void but service handles persistence
 
 3. **Model Layer** (`model/`)
-   - **Entities** (`entities/`): JPA `@Entity` classes (e.g., `AuthorEntity`, `BookEntity`) with Lombok `@Data`
-   - **DTOs** (`dto/`): Data transfer objects (`AuthorDTO`, `BookDTO`, `BookAuthorDTO`) - use Lombok builders
+   - **Entities** (`entities/`): JPA `@Entity` classes (e.g., `AuthorEntity`, `BookEntity`) with Lombok `@Getter` / `@Setter`
+   - **DTOs** (`dto/`): Data transfer objects (`AuthorDTO`, `BookDTO`, `BookAuthorDTO`) - use Lombok `@Builder` for compile-time generation
    - **Mappers** (`mappers/`): MapStruct `@Mapper` interfaces auto-generating entity↔DTO conversions
-   - **Builders** (`builders/`): Manual builder classes for complex DTO construction
+   - **Builders** (`builders/`): Manual builder classes exist for complex multi-step DTO construction (e.g., `BookAuthorDTOBuilder`); new code should use Lombok `@Builder` instead
 
 4. **Repository Layer** (`repository/`)
    - Spring Data JPA extending `JpaRepository<Entity, Long>`
@@ -63,6 +63,168 @@ docker-compose up -d
 # SQLite
 ./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=sqlite"
 ```
+
+---
+
+## Design Patterns
+
+OmniAPI applies proven architectural patterns to maintain clean separation of concerns, protocol agnostic APIs, and idempotent request handling:
+
+### Anticorruption Layer / Adapter Pattern (Frontend)
+
+**Location:** `frontend/src/api/authorsApi.js`, `booksApi.js`
+
+The frontend API client layer insulates React components from protocol complexity by adapting two completely different transport mechanisms (REST and SOAP) into a single, consistent JSON interface.
+
+- **REST requests** are sent via Axios and return JSON natively
+- **SOAP requests** build a 1.1 envelope, parse the XML response, and normalize it back to the same JSON shape
+- **Uniform interface:** Every public function (`fetchAuthors()`, `createAuthor()`, etc.) accepts an optional `apiType` parameter (default REST) and returns identical response shapes regardless of transport
+- **UI agnostic:** React components never know whether data came from REST or SOAP
+
+**Benefit:** Runtime protocol switching without touching component code; new transports (GraphQL, gRPC) can be added to `apiConfig.js` without changing consumers.
+
+### Repository Pattern (Backend)
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/repository/`
+
+Data access is abstracted behind Spring Data JPA `JpaRepository` interfaces (`AuthorRepository`, `BookRepository`, `UserRepository`, `IdempotencyKeyRepository`). Services depend on repositories, never directly on JDBC or SQL.
+
+**Benefit:** Swappable data stores (PostgreSQL ↔ H2 ↔ SQLite) with zero service-layer changes; testable via mocks.
+
+### Service Layer Pattern (Backend)
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/service/`
+
+Business logic lives exclusively in services (`AuthorService`, `BookService`, `UserService`, `IdempotencyService`, `BorrowService`). Controllers validate and delegate; services handle transactions, exceptions, and state changes.
+
+**Benefit:** Business rules are testable in isolation; controllers remain thin; both REST and SOAP endpoints call the same service method, ensuring consistency.
+
+### Data Transfer Object (DTO) Pattern
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/model/dto/`
+
+API contracts use DTOs (`AuthorDTO`, `BookDTO`, `BookAuthorDTO`, `UserDTO`) rather than exposing JPA entities directly. DTOs define the shape returned to clients; entities never cross service boundaries.
+
+**Benefit:** Decouples API contracts from database schema; entities can evolve without breaking clients; prevents lazy-loading and circular reference issues in JSON serialization.
+
+### Object Mapper Pattern (MapStruct)
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/model/mappers/`
+
+MapStruct `@Mapper` interfaces auto-generate compile-time DTO↔Entity conversions. Field mappings use `@Mapping` annotations for non-trivial cases (e.g., `id` → `authorId`).
+
+**Benefit:** Type-safe, zero-runtime-reflection entity-to-DTO conversion; mapping code is auditable and version-controlled, not buried in utility classes.
+
+### Builder Pattern
+
+**Lombok `@Builder` (preferred):** DTOs use Lombok's `@Builder` annotation, which generates a compile-time nested builder class with a fluent setter for each field and a `build()` method. Construction is explicit, order-independent, and readable.
+
+**Manual Builders (legacy):** `builders/` directory contains hand-written builders for complex multi-step DTO construction (e.g., `BookAuthorDTOBuilder`). New code should use Lombok `@Builder` instead.
+
+**Entities:** JPA entities use Lombok `@Getter` / `@Setter` (not `@Data`) to avoid Hibernate-incompatible `equals()`/`hashCode()` generation. They also declare `@NoArgsConstructor` so JPA can instantiate them, and `@Builder` for test convenience.
+
+### Strategy Pattern (Runtime Protocol Switching)
+
+**Location:** `frontend/src/api/apiConfig.js`, `authorsApi.js`, `booksApi.js`
+
+Each API function branches on `apiType` to select the request strategy (REST via Axios or SOAP via envelope building). The strategy selection is deferred to runtime, not compile time, enabling the AdminPage UI to toggle protocols without redeploying.
+
+**Benefit:** Clients can compare REST vs. SOAP behavior side-by-side; new strategies (WebSockets, GraphQL) integrate by adding a case to the branch and extending `apiConfig`.
+
+### Chain of Responsibility (Servlet Filter Chain)
+
+**Location:** `security/SecurityConfig.java`, `security/RateLimitFilter.java`
+
+The servlet filter chain is ordered explicitly: `RateLimitFilter` (@Order -101) runs first to check rate limits, then three `SecurityFilterChain` beans (@Order 1, 2, 3) handle authorization in sequence (OAuth2 server, JWT resource server, permit-all catch-all). Each filter passes the request to the next via `chain.doFilter()`.
+
+**Benefit:** Cross-cutting concerns (rate limiting, authentication, authorization) are decoupled and testable in isolation; new concerns integrate by adding a new filter with an explicit order.
+
+### Compensating Action (Rollback on Failure)
+
+**Location:** `service/IdempotencyService.java`, `service/BorrowService.java`
+
+When a non-idempotent operation fails, a compensating action rolls back partial state: `IdempotencyService.deleteKey()` removes the idempotency key in a separate `REQUIRES_NEW` transaction so the client can safely retry with the same key. Similarly, `BorrowService` releases the idempotency key on business-logic failures (e.g., book not available) so stock can be replenished and retried.
+
+**Benefit:** Clients can confidently retry after transient failures; failed requests don't leave stale idempotency records.
+
+### Interceptor (Request/Response Interception)
+
+**Location:** `frontend/src/api/client.js`
+
+The Axios client instance configures interceptors: request interceptor injects `Authorization: Bearer <token>` on every outbound request; response interceptor catches `401 Unauthorized`, clears localStorage, and redirects to `/login`.
+
+**Benefit:** Auth concerns (token injection, expiry handling) are centralized; components never handle these details directly.
+
+### Facade (Service Coordination)
+
+**Location:** `service/BorrowService.java`, `api/auth/AuthController.java`
+
+`BorrowService.borrowBook()` coordinates three concerns: idempotency registration, stock availability check, and stock decrement—hiding the complexity behind a single public method. `AuthController` similarly wraps Spring Security's `AuthenticationManager`, accepting a login request and issuing a session.
+
+**Benefit:** Complex multi-step operations are presented as a single, testable unit; callers don't need to orchestrate sub-operations.
+
+### Idempotency Pattern
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/service/IdempotencyService.java`, frontend form logic
+
+Non-idempotent POST operations (`createAuthor`, `addBook`, `addBookAuthor`) require an `Idempotency-Key` header (REST) or `idempotencyKey` XML element (SOAP). The service registers the key in a table with PK constraint; duplicate keys are rejected atomically. On business logic failure, the key is deleted (REQUIRES_NEW transaction) so the client can retry safely.
+
+**Frontend:** `AuthorForm.jsx` and `BookForm.jsx` generate a UUID on mount and reuse it for all retries of that form submission.
+
+**Benefit:** Clients can retry without side effects; request deduplication is atomic and database-agnostic (H2/PostgreSQL/SQLite).
+
+### Optimistic Locking Pattern
+
+**Location:** `backend/src/main/java/com/messalas/omniapi/model/entities/BookEntity.java`, `AuthorEntity.java`
+
+Entities carry a `@Version Long version` column managed by Hibernate. DTOs expose this field so clients always know the current version. Update requests must include the version; Hibernate issues `UPDATE … WHERE id=? AND version=?` using the client's expected version. Concurrent modification raises `ObjectOptimisticLockingFailureException` → **409 Conflict** (REST) / client SOAP fault.
+
+**Benefit:** Prevents lost updates under concurrent writes; no distributed locks or pessimistic read-locks needed; clients learn of conflicts and can retry with a fresh fetch.
+
+---
+
+## Development Process Patterns
+
+OmniAPI enforces several process disciplines to maintain consistency and prevent common team pitfalls, especially around AI-assisted development.
+
+### 1. Agent-Readable Constitution (`CLAUDE.md`)
+
+**Purpose:** Establish invariants and rules that AI agents (and humans) must follow.
+
+**Key rules:**
+- Business logic lives **only in `service/`**; controllers validate, delegate, and map errors.
+- Every operation exposed on **both REST and SOAP**, calling the same service method.
+- **No silent deviations**: if code makes the approved design impossible, stop and propose a spec change.
+- Non-idempotent POSTs require an idempotency key (see docs/Architecture.md, "Idempotency Keys").
+- **Never commit** `.env`, keystores, or generated source code (`target/`).
+
+**Reasoning:** Constraints act as guardrails for AI code generation. Without explicit invariants, an agent might silently optimize away protocol parity, duplicate business logic, or skip security checks. By writing the rules as executable constraints, the project becomes self-documenting and auditable.
+
+### 2. Requirement-to-Test Traceability
+
+**Pattern:** Each requirement in a spec has an ID (e.g., R1, R2, N1). Every test for that requirement includes the ID in its `@DisplayName`. The `/audit-docs` skill checks that every requirement has at least one test.
+
+**Example:**
+```java
+@Test
+@DisplayName("R5: when SOAP is selected, calls use the SOAP endpoint")
+void testSOAPEndpointSelection() { ... }
+```
+
+**Benefit:** Traceability is enforced, not aspirational. Missing test coverage is caught immediately. When specs ship, the test suite becomes the living documentation of what was actually built.
+
+### 3. Single-Source-of-Truth with Drift Audits (`/audit-docs`)
+
+**Pattern:** Each architectural fact lives in exactly one doc. Other docs link to it, never duplicate it. The `/audit-docs` skill verifies that documentation matches the current code.
+
+**Example fact ownership:**
+- Idempotency keys: `docs/Architecture.md` section "Idempotency Keys" (single source)
+- Security filters: `docs/Security.md` section "Active filter chains" (single source)
+- Roadmap: `docs/implementation-roadmap.md` (single source; Jira mirrors it, not vice versa)
+
+**Verification discipline:** Before documenting a new feature, the author reads the actual source code (not memory or intuition). This "verify before writing" rule catches design/code mismatches early.
+
+**Benefit:** Doc rot is prevented. When code changes, one edit updates the fact everywhere (via links). Conflicts are visible and trigger spec discussions.
 
 ---
 
@@ -111,6 +273,19 @@ public interface AuthorMapper {
 - Mark service methods `@Transactional` when modifying data (e.g., delete operations)
 - Rollback on `RuntimeException` (not checked exceptions)
 
+### Rate Limiting
+
+**Location:** `security/RateLimitFilter.java`
+
+The application implements per-IP rate limiting on sensitive endpoints:
+- `POST /api/auth/login`: 5 attempts/minute (brute-force protection)
+- Write methods on `/api/rest/**`: 20 requests/minute
+- `POST /api/ws` (SOAP): 100 requests/minute
+
+**IP Resolution:** The filter uses `X-Forwarded-For` header to identify the client IP. Specifically, it takes the first (leftmost) IP from the comma-separated list: `X-Forwarded-For: client, proxy1, proxy2 → extract "client"`.
+
+⚠️ **Assumption — Trusted Proxy Required:** This implementation **assumes the application is deployed behind a trusted reverse proxy** (e.g., nginx, AWS ALB, Cloudflare) that sets `X-Forwarded-For` based on the real client IP. If the application is exposed directly to the internet without such a proxy, clients can spoof the `X-Forwarded-For` header to bypass per-IP limits. **Mitigation:** Restrict `X-Forwarded-For` trust to known proxy IPs only (requires custom filter enhancement), or deploy behind a trusted proxy that overwrites the header.
+
 ### Idempotency Keys
 
 `POST /api/rest/createAuthor`, `POST /api/rest/addBook`, `POST /api/rest/addBookAuthor`, and `POST /api/rest` (create user) require an `Idempotency-Key: <UUID>` request header.
@@ -138,7 +313,7 @@ public interface AuthorMapper {
 - `src/api/authorsApi.js`, `booksApi.js` — pass `idempotencyKey` as second argument
 - `components/authors/AuthorForm.jsx`, `components/books/BookForm.jsx` — generate key on mount
 
-#### TTL Cleanup
+#### TTL Cleanup & Limitation
 
 Stale idempotency keys (older than 24 hours) are removed by a scheduled background job so the `idempotency_keys` table does not grow unboundedly.
 
@@ -152,6 +327,8 @@ Stale idempotency keys (older than 24 hours) are removed by a scheduled backgrou
 3. Logs `"Starting idempotency key cleanup"` at INFO, then `"Deleted N stale keys in Xms"` on success, or `"Idempotency key cleanup failed"` at ERROR on exception. Exceptions are never rethrown.
 
 **Cross-database:** The JPQL `DELETE FROM IdempotencyKeyEntity WHERE createdAt < :cutoff` is dialect-neutral and runs on H2, PostgreSQL, and SQLite without modification.
+
+**⚠️ Limitation — 24-hour key expiry:** After a key is older than 24 hours and deleted by the cleanup job, a retry with the same key will **re-execute the operation**, not return the original result. This is a tradeoff: without TTL, the table grows unboundedly; with TTL, very long-lived retry windows (> 24h) lose idempotency guarantees. In practice, clients should retry within seconds or minutes, not hours or days. If your use case requires longer idempotency windows, increase the TTL in `IdempotencyService.cleanupStaleKeys()` and adjust the cleanup schedule accordingly.
 
 **Tests:**
 - Unit: `IdempotencyServiceTest` — mocks repository, verifies cutoff ≈ 1 day ago via `ArgumentCaptor`, asserts INFO/ERROR log messages via Logback `ListAppender`.
@@ -283,13 +460,13 @@ frontend/
     │   └── AuthContext.jsx # Stores JWT access token in localStorage (key: omniapi_access_token)
     ├── api/
     │   ├── client.js       # Axios instance, injects Authorization: Bearer header on every request
-    │   ├── apiConfig.js    # Runtime REST/SOAP protocol-switching config (see below) — SOAP envelope build/parse, per-type endpoints/headers
+    │   ├── apiConfig.js    # ApiType enum + runtime REST/SOAP protocol-switching config (see below) — SOAP envelope build/parse, per-type endpoints/headers
     │   ├── authorsApi.js   # getAuthors, getAuthor, createAuthor, updateAuthor, deleteAuthor — each takes an optional apiType
     │   └── booksApi.js     # getBooks, addBook, addBookAuthor, updateBook, deleteBook — each takes an optional apiType
     ├── pages/
     │   ├── LoginPage.jsx        # Redirects to the backend's /oauth2/authorize with PKCE params
     │   ├── OAuthCallbackPage.jsx # Exchanges the authorization code for a JWT at /oauth2/token
-    │   └── AdminPage.jsx        # Authors | Books tabs with Sign Out
+    │   └── AdminPage.jsx        # API-type selector, Authors | Books tabs, Sign Out
     └── components/
         ├── authors/
         │   ├── AuthorList.jsx  # Table with inline Edit/Delete; opens AuthorForm panel
@@ -301,9 +478,9 @@ frontend/
 
 ### Runtime API Protocol Switching (`api/apiConfig.js`)
 
-`authorsApi.js` and `booksApi.js` are built around a shared `apiType` parameter (default `'rest-default'`) rather than being pure REST wrappers. `apiConfig.js` defines five selectable types — `rest-default`, `soap`, `rest-caching` (REST + client cache-hint headers), `soap-validation` (SOAP + a strict-validation header), and `hybrid` (REST for reads, SOAP for writes) — and is the single source of truth mapping each type to concrete endpoints/headers. The SOAP-backed types build a SOAP 1.1 envelope, POST it to `/api/ws`, and parse the XML response back into the same JSON shape the REST endpoints return (including SOAP fault extraction), so calling code is transport-agnostic.
+`authorsApi.js` and `booksApi.js` are built around a shared `apiType` parameter (default `'rest-default'`) rather than being pure REST wrappers. `apiConfig.js` exports a frozen `ApiType` enum (`{ value, label, implemented }`) — the only list of API types: `REST` (`rest-default`), `SOAP` (`soap`), and `WEBSOCKETS`, `GRAPHQL`, `GRPC`, which are `implemented: false` placeholders (roadmap Tier 0c–0e). Only REST and SOAP have endpoint configs; any other value resolves to REST. `apiConfig.js` is the single source of truth mapping each type to concrete endpoints/headers. SOAP builds a SOAP 1.1 envelope, POSTs it to `/api/ws`, and parses the XML response back into the same JSON shape the REST endpoints return (including SOAP fault extraction), so calling code is transport-agnostic.
 
-**Currently unused by the UI:** no `.jsx` component references `apiType`/`API_TYPE_OPTIONS`/`apiConfig` — every call site (`AuthorForm.jsx`, `BookForm.jsx`, `AuthorList.jsx`, `BookList.jsx`) uses the default (REST). `API_TYPE_OPTIONS` is exported for a not-yet-built radio-button selector. Treat this as built-but-unwired plumbing, not a documented user-facing feature.
+**API-type selector (`AdminPage.jsx`):** a button per `ApiType` value sits above the Authors/Books tabs. The selected type (default REST) is passed as an `apiType` prop to `AuthorList`/`BookList`, which forward it to their forms and to every list/create/update/delete call, and reload their data when it changes. Clicking WebSockets, GraphQL or gRPC does nothing (TODO handlers). REST/SOAP choices are stored in `localStorage` (`omniapi.apiType`) and restored on load; a missing, unknown or unimplemented stored value falls back to REST. There is no frontend test runner; this behaviour is verified by `npm run build` and manual checks (see [spec 0002](specs/0002-admin-api-type-selector.md)).
 
 ### Authentication Flow
 1. `LoginPage.jsx` renders a username/password form inside the React/Tailwind SPA.
@@ -324,7 +501,7 @@ frontend/
 ## Build & Development Workflow
 
 ### Maven Commands
-All commands below run from `backend/` (that's where `mvnw`/`pom.xml` live, not the repo root).
+All Maven commands run from the `backend/` subdirectory (where `mvnw` and `pom.xml` are located).
 ```bash
 cd backend
 
@@ -346,6 +523,8 @@ cd backend
 # Check test coverage report
 ./mvnw verify  # Generates to target/site/jacoco/index.html
 ```
+
+**Note:** CLAUDE.md and README.md also document these same commands; all assume `cd backend` first or run from that directory.
 
 ### IDE Run Configurations
 **IntelliJ IDEA** includes pre-configured "OmniAPI (H2)", "OmniAPI (PostgreSQL)", "OmniAPI (SQLite)" run configs—select from dropdown and Run.
