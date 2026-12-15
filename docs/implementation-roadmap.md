@@ -38,24 +38,24 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 - *Layer:* Backend / Infra
 - *Proof point:* Elasticsearch index populated on write via Spring Data Elasticsearch; `/search/books?q=` endpoint backed by ES instead of Postgres. Talking point: why you'd pick ES for search and keep Postgres as the source of truth.
 
-## Tier 2 — Cloud & Kubernetes
+## Tier 2 — Free Public Deployment
 
-**2a. Kubernetes manifests** 🔲
-- *Signal:* Knowing the difference between "runs in Docker" and "runs correctly under an orchestrator" — probes, config separation, statefulness.
-- *Layer:* Infra
-- *Proof point:* `/k8s` directory with Deployment/Service manifests for backend, frontend, and a StatefulSet (or managed-DB stand-in) for Postgres. Wire `livenessProbe`/`readinessProbe` to the Actuator health endpoint you already expose. Use a ConfigMap/Secret split instead of baked-in env vars — discuss HPA scaling triggers (CPU vs custom metrics) even if not implemented.
+**2a. GitHub Pages deployment** 🔲
+- *Signal:* Having a live, publicly accessible demo of the application — turning a portfolio piece from "here's the code" to "here's the app."
+- *Layer:* Deployment / Frontend
+- *Proof point:* Frontend deployed to GitHub Pages, backend deployed to a free tier (Render, Railway, Heroku free alternative, or similar), with CORS configured to allow the frontend to call the backend. Document the deployment workflow and any gotchas.
 
-**2b. Cloud deployment** 🔲
-- *Signal:* IaC discipline, managed-service tradeoffs, cost/least-privilege awareness — not just "it's in a container."
-- *Layer:* Infra
-- *Proof point:* Terraform for one cloud (pick AWS or Azure to match target employers) provisioning a managed Postgres instance + container hosting (ECS/AKS) instead of self-hosting the DB container. Talking point: why managed Postgres beats your current containerized one in prod (backups, failover, patching) even though the container version is fine for portfolio/dev.
+## Tier 3 — Quality Gates & Observability
 
-## Tier 3 — Quality Gates
-
-**3. SonarQube / static analysis in CI** 🔲
+**3a. SonarQube / static analysis in CI** 🔲
 - *Signal:* Distinguishing SAST/code-quality gating (SonarQube) from dependency scanning (Trivy/Snyk) — and treating both as CI gates, not optional reports.
 - *Layer:* Infra
 - *Proof point:* Add a SonarCloud job to `github-actions.yml` (free tier), require its quality gate to pass before merge.
+
+**3b. Observability: Prometheus + Grafana** 🔲
+- *Signal:* Understanding metrics collection, aggregation, and visualization — moving from logs-only debugging to observability via the RED method (Rate/Errors/Duration).
+- *Layer:* Backend / Infra
+- *Proof point:* Spring Boot Actuator exposes Prometheus metrics; local or managed Prometheus scrapes them; Grafana dashboards visualize request latency, throughput, error rates, and JVM metrics. Discuss why metrics beat logs for performance questions and the operational cost of retention/storage.
 
 ## Tier 4 — Principles (talking points mapped to real files, not recited acronyms)
 
