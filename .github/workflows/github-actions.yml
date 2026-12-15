@@ -153,7 +153,7 @@ jobs:
           tags: |
             ${{ env.APP_IMAGE }}:latest
             ${{ env.APP_IMAGE }}:${{ github.sha }}
-            ${{ env.APP_IMAGE }}:${{ github.ref_name }}-${{ github.sha }}
+            ${{ env.APP_IMAGE }}:${{ replace(github.ref_name, '/', '-') }}-${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -167,7 +167,7 @@ jobs:
           tags: |
             ${{ env.POSTGRES_IMAGE }}:latest
             ${{ env.POSTGRES_IMAGE }}:${{ github.sha }}
-            ${{ env.POSTGRES_IMAGE }}:${{ github.ref_name }}-${{ github.sha }}
+            ${{ env.POSTGRES_IMAGE }}:${{ replace(github.ref_name, '/', '-') }}-${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -181,7 +181,7 @@ jobs:
           tags: |
             ${{ env.FRONTEND_IMAGE }}:latest
             ${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
-            ${{ env.FRONTEND_IMAGE }}:${{ github.ref_name }}-${{ github.sha }}
+            ${{ env.FRONTEND_IMAGE }}:${{ replace(github.ref_name, '/', '-') }}-${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
