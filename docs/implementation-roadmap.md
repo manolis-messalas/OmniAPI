@@ -14,7 +14,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 **0b-1. User management over SOAP** 🔲 — `UserService` (`createUser`/`getAllUsers`/`deleteUser`/`loadUserByUsername`) is currently REST-only (`UserRESTController`); CLAUDE.md's invariant requires every operation on both REST and SOAP. Author and Book (including Borrow) are already fully symmetric — User is the one gap. Needs a `UserSOAPController` plus user XSD elements (`CreateUserRequest`/`GetUsersRequest`/`DeleteUserRequest`/etc.) mirroring the existing `AuthorSOAPController`/`BookSOAPController` pattern, plus REST/SOAP integration tests per the CLAUDE.md Definition of Done.
 
-**0c. WebSockets** 🔲
+**0c. WebSockets** 🔲 — [Spec 0004](docs/specs/0004-websocket-implementation.md)
 - *Signal:* Full-duplex, stateful connections vs request/response — and knowing the operational cost (sticky sessions, scaling across pods).
 - *Layer:* Backend / Architecture
 - *Proof point:* `spring-boot-starter-websocket` + STOMP, broadcasting a "book added" event to subscribed clients. Discuss the operational cost of scaling WS across multiple replicas (sticky sessions, broker relay).
@@ -74,7 +74,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 - ISP ✅ — separate `BookRepository`/`AuthorRepository` instead of one god-repository.
 - DIP ✅ — services depend on repository *interfaces*, constructor-injected, never on `Hibernate` directly.
 
-## Carryover — Already Strong, Keep These In Your Back Pocket
+## Carryover
 
 - **Layered architecture** ✅ — controller → service → repository, DTOs at the edges.
 - **MapStruct over reflection-based mapping** ✅ — compile-time, type-safe.
@@ -95,7 +95,7 @@ This is the project's core thesis — lead interviews with this, not with CRUD d
 
 ## Build Order
 
-1. **Tier 0** protocols — this is what makes OmniAPI distinct; do it before anything else.
+1. **Tier 0** protocols — main functionality.
 2. **Tier 1** search — query improvements on top of the completed protocol layer.
 3. **Tier 2** K8s/cloud — promote the now-feature-complete app to a real deployment target.
 4. **Tier 3 & 4** — quality gates and principle talking points apply throughout; revisit them as each tier lands rather than batching at the end.
